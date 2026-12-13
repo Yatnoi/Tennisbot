@@ -1,0 +1,14 @@
+motor_node:
+  ros__parameters:
+    i2c_bus: 1
+    left_address: 16
+    right_address: 17
+    left_sign: 1
+    right_sign: -1
+    gear_ratio: 1.0 # motor revolutions per wheel revolution
+    frequency_hz: 25.0
+    command_timeout_s: 0.30
+    worker_deadline_s: 0.15
+    max_motor_rpm: 200.0 # match both V4 configured limits; raise only after validation
+    max_configured_cap_v: 1.0 # accepted configured Vq ceiling; NOT a current limit
+    allow_drive: true # ARM service still required; false for passive monitoring
