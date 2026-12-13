@@ -96,15 +96,37 @@ class FakeController:
                            round(self.target * 10), round(self.target * 10), 0, self.counts)
 
 
+class FakeGyro:
+    """MPU6500 that reports a yaw rate set by the test."""
+
+    def __init__(self):
+        self.rate_dps = 0.0
+        self.register = 0
+
+    def write(self, data):
+        self.register = data[0]
+
+    def read(self):
+        if self.register == 0x75:
+            return bytes([0x70])
+        if self.register == 0x47:
+            return struct.pack('>h', round(self.rate_dps * 65.5))
+        return bytes(2)
+
+
 class FakeBus:
     def __init__(self):
+        self.gyro = FakeGyro()
         self.nodes = {0x10: FakeController(), 0x11: FakeController()}
 
+    def device(self, address):
+        return self.gyro if address == 0x68 else self.nodes[address]
+
     def write(self, address, data):
-        self.nodes[address].write(bytes(data))
+        self.device(address).write(bytes(data))
 
     def read(self, address, length):
-        return self.nodes[address].read()
+        return self.device(address).read()
 
 
 assert len(PARAMS) == len(DEFAULTS) - 1

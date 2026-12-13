@@ -28,12 +28,15 @@ class Move(Node):
         self.speed = speed
         self.travelled = 0.0
         self.last = None
+        self.start = None
         self.done = False
         self.pub = self.create_publisher(Twist, '/cmd_vel', 10)
         self.create_subscription(Odometry, '/odom', self.on_odom, 10)
 
     def on_odom(self, msg):
         position, yaw = msg.pose.pose.position, yaw_of(msg.pose.pose.orientation)
+        if self.start is None:
+            self.start = (position.x, position.y, yaw)
         if self.last is not None:
             x, y, last_yaw = self.last
             if self.kind == 'forward':
@@ -75,9 +78,16 @@ def main():
             rclpy.spin_once(node, timeout_sec=1.0)
             if node.last is None:
                 node.get_logger().info('Waiting for /odom...', throttle_duration_sec=2.0)
-        unit = 'm' if args.kind == 'forward' else 'deg'
-        shown = node.travelled if args.kind == 'forward' else math.degrees(node.travelled)
-        print(f'Done: moved {shown:.3f} {unit}')
+        if args.kind == 'forward':
+            print(f'Done: moved {node.travelled:.3f} m')
+        else:
+            print(f'Done: turned {math.degrees(node.travelled):.1f} deg')
+        if node.start is not None and node.last is not None:
+            x0, y0, yaw0 = node.start
+            x, y, yaw = node.last
+            sideways = -(x - x0) * math.sin(yaw0) + (y - y0) * math.cos(yaw0)
+            print(f'      heading change {math.degrees(wrap(yaw - yaw0)):+.1f} deg, '
+                  f'sideways drift {sideways * 100:+.1f} cm (positive = left)')
     except KeyboardInterrupt:
         pass
     finally:

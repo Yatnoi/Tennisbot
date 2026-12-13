@@ -66,6 +66,29 @@ def test_drives_and_reports_odometry(robot):
     assert left.target == right.target == 0
 
 
+def test_heading_hold_steers_back(robot):
+    node, helper, bus = robot
+    left, right = bus.nodes[0x10], bus.nodes[0x11]
+    pub = helper.create_publisher(Twist, '/cmd_vel', 10)
+    command = Twist()
+    command.linear.x = 0.2
+
+    def drive(seconds):
+        end = time.monotonic() + seconds
+        while time.monotonic() < end:
+            pub.publish(command)
+            spin(node, helper, 0.05)
+
+    drive(0.3)
+    assert abs(left.target) == pytest.approx(abs(right.target), abs=0.1)
+    bus.gyro.rate_dps = 30.0            # the robot starts drifting left
+    drive(0.5)
+    bus.gyro.rate_dps = 0.0
+    drive(0.2)
+    assert node.pose[2] > 0.1           # the gyro heading saw the drift
+    assert left.target > abs(right.target) + 1    # left wheel faster = steering right
+
+
 def test_recovers_from_fault_and_estop(robot):
     node, helper, bus = robot
     spin(node, helper, 0.3)

@@ -23,6 +23,14 @@ base_node:
     wheel_radius_m: 0.040
     wheel_track_m: 0.135
 
+    # MPU6500 gyro for heading. The robot must be still for 1 s while base_node starts.
+    use_imu: true
+    imu_address: 104      # 0x68
+    imu_yaw_sign: 1       # flip to -1 if base_node says the gyro and wheels disagree
+    heading_hold: true    # keep straight while angular.z is 0
+    heading_gain: 3.0     # rad/s of correction per rad of heading error
+    heading_max_rad_s: 0.6
+
     rate_hz: 30.0         # control loop; must stay well above 5 Hz (firmware watchdog is 200 ms)
     cmd_timeout_s: 0.5    # coast if /cmd_vel goes quiet this long
     publish_tf: true
