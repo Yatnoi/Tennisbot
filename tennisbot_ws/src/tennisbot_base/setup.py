@@ -24,6 +24,7 @@ setup(
             'arm_node = tennisbot_base.arm_node:main',
             'motor_cli = tennisbot_base.cli:main',
             'move = tennisbot_base.move:main',
+            'record = tennisbot_base.record:main',
         ],
     },
 )
