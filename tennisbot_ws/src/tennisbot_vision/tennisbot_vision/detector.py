@@ -40,6 +40,6 @@ def detect(bgr, lower=(22, 75, 80), upper=(85, 255, 255), min_diameter=6.,
         fill = area / (bw * bh)
         if circularity < min_circularity or aspect < min_aspect or fill < min_fill:
             continue
-        result.append(Candidate(x + (bw-1)/2, y + (bh-1)/2, float(bw), float(bh),
-                                (circularity + aspect + min(1., fill / .7854))/3))
+        score = (circularity + aspect + min(1., fill / .7854)) / 3
+        result.append(Candidate(x + (bw - 1) / 2, y + (bh - 1) / 2, float(bw), float(bh), score))
     return sorted(result, key=lambda c: (-c.score, c.x, c.y))

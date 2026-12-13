@@ -1,0 +1,5 @@
+[flake8]
+max-line-length = 99
+select = E,W,F
+extend-ignore = W503,W504
+exclude = build,install,log,camera_ros

@@ -4,7 +4,7 @@ package_name = 'tennisbot_vision'
 
 setup(
     name=package_name,
-    version='0.0.0',
+    version='0.1.0',
     packages=find_packages(exclude=['test']),
     data_files=[
         ('share/tennisbot_vision/config', ['config/vision.yaml']),
@@ -14,10 +14,10 @@ setup(
     ],
     install_requires=['setuptools'],
     zip_safe=True,
-    maintainer='user',
-    maintainer_email='user@todo.todo',
-    description='TODO: Package description',
-    license='TODO: License declaration',
+    maintainer='Yatnoi',
+    maintainer_email='145746735+Yatnoi@users.noreply.github.com',
+    description='TennisBot vision: tennis ball detection, tracking and ranging.',
+    license='All rights reserved',
     extras_require={
         'test': [
             'pytest',
