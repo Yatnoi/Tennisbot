@@ -111,6 +111,18 @@ def test_whole_numbers_accepted_for_decimal_settings():
         rclpy.shutdown()
 
 
+def test_gives_up_after_repeated_failed_bring_up(robot):
+    node, helper, bus = robot
+    spin(node, helper, 0.3)
+    bus.nodes[0x10].latch(Fault.INIT)       # a fault bring-up can never clear
+    with patch.object(base_node, 'RETRY_S', 0.05):
+        spin(node, helper, 1.0)
+    assert node.estopped and node.failed_tries == base_node.MAX_BRING_UP_TRIES
+    tries = node.failed_tries
+    spin(node, helper, 0.3)
+    assert node.failed_tries == tries       # stopped trying
+
+
 def test_recovers_from_fault_and_estop(robot):
     node, helper, bus = robot
     spin(node, helper, 0.3)

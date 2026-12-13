@@ -35,6 +35,7 @@ from .v4 import COUNTS_PER_REV, fault_text, I2CBus, MotorError, State
 RAD_S_TO_RPM = 60 / (2 * math.pi)
 RETRY_S = 2.0           # pause between bring-up attempts
 MAX_IO_ERRORS = 5       # consecutive failed ticks before a new bring-up
+MAX_BRING_UP_TRIES = 3  # then stop and wait for /base/enable
 JOINTS = ['left_wheel_joint', 'right_wheel_joint']
 
 
@@ -63,6 +64,7 @@ class BaseNode(Node):
         self.ready = False          # motors armed and accepting commands
         self.estopped = False
         self.next_attempt = 0.0
+        self.failed_tries = 0
         self.io_errors = 0
         self.cmd = (0.0, 0.0)
         self.cmd_time = -math.inf
@@ -118,6 +120,7 @@ class BaseNode(Node):
     def on_enable(self, request, response):
         self.estopped = False
         self.next_attempt = 0.0
+        self.failed_tries = 0
         response.success = True
         response.message = 'Bringing motors up.'
         return response
@@ -224,12 +227,25 @@ class BaseNode(Node):
             self.drive.bring_up()   # blocks about 5 s when calibration is needed
             self.ready = True
             self.io_errors = 0
+            self.failed_tries = 0
             self.cmd_time = -math.inf
             self.get_logger().info('Motors armed.')
         except (OSError, MotorError) as exc:
+            self.failed_tries += 1
             self.next_attempt = time.monotonic() + RETRY_S
-            self.get_logger().error(f'Motor bring-up failed, will retry: {exc}',
-                                    throttle_duration_sec=10.0)
+            if self.failed_tries < MAX_BRING_UP_TRIES:
+                self.get_logger().error(f'Motor bring-up failed, will retry: {exc}')
+                return
+            # Each retry can run a calibration sweep; do not keep shaking the robot.
+            self.estopped = True
+            try:
+                self.drive.stop()
+            except OSError:
+                pass
+            self.get_logger().error(
+                f'Motor bring-up failed {self.failed_tries} times, giving up: {exc}\n'
+                'Lift the wheels off the ground, then call /base/enable '
+                '(ros2 service call /base/enable std_srvs/srv/Trigger).')
 
     # ---- outputs ----
 
@@ -281,6 +297,7 @@ class BaseNode(Node):
         joints.name = JOINTS
         joints.position = self.wheel_angle
         joints.velocity = rates
+        joints.effort = [t.vq_v * sign for t, sign in zip(telemetry, self.drive.signs)]  # volts
         self.joint_pub.publish(joints)
 
         if self.tf is not None:

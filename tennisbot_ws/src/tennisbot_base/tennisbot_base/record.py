@@ -24,7 +24,7 @@ class Recorder(Node):
     def __init__(self):
         super().__init__('record')
         self.rate = None
-        self.rows = []      # time, gyro rad/s, left rpm, right rpm
+        self.rows = []      # time, gyro rad/s, left rpm, right rpm, left V, right V
         self.start = time.monotonic()
         self.create_subscription(Imu, '/imu/data', self.on_imu, 50)
         self.create_subscription(JointState, '/joint_states', self.on_joints, 50)
@@ -36,7 +36,8 @@ class Recorder(Node):
         if self.rate is None or len(msg.velocity) < 2:
             return
         left, right = (v * RAD_S_TO_RPM for v in msg.velocity[:2])
-        self.rows.append((time.monotonic() - self.start, self.rate, left, right))
+        volts = list(msg.effort[:2]) if len(msg.effort) >= 2 else [math.nan, math.nan]
+        self.rows.append((time.monotonic() - self.start, self.rate, left, right, *volts))
 
 
 def dominant(signal, dt):
@@ -51,16 +52,18 @@ def dominant(signal, dt):
 
 
 def summarize(rows):
-    data = np.array(rows)
+    data = np.array([row[:4] for row in rows])
     t, gyro, left, right = data.T
-    forward = (left + right) / 2
-    cruise = np.abs(forward) > 0.6 * np.max(np.abs(forward))   # skip start and stop
+    # Steady part of the run, for straight moves and turns alike; skips start and stop.
+    activity = np.maximum(np.abs(left + right), np.abs(right - left)) / 2
+    cruise = activity > 0.6 * np.max(activity)
     if cruise.sum() < 16:
         print('Not enough steady driving recorded. Start the move sooner or record longer.')
         return
     t, gyro, left, right = t[cruise], gyro[cruise], left[cruise], right[cruise]
     dt = float(np.median(np.diff(t)))
-    print(f'Steady part: {t[-1] - t[0]:.1f} s at about {np.mean((left + right) / 2):.0f} RPM '
+    print(f'Steady part: {t[-1] - t[0]:.1f} s, wheels at about {np.mean(left):.0f} / '
+          f'{np.mean(right):.0f} RPM, turning {np.degrees(np.mean(gyro)):+.0f} deg/s '
           f'({1 / dt:.0f} samples/s)\n')
 
     lines = [
@@ -75,6 +78,12 @@ def summarize(rows):
         freq, rms = dominant(signal, dt)
         results[name] = (freq, rms)
         print(f'  {name:36s} {rms:6.2f} {unit} rms, strongest at {freq:4.1f} Hz')
+
+    volts = np.array([row[4:6] for row in rows if len(row) >= 6], dtype=float)
+    if volts.size and np.isfinite(volts).all():
+        peak = np.max(np.abs(volts), axis=0)
+        print(f'  {"Peak motor voltage, left / right":36s} {peak[0]:.2f} / {peak[1]:.2f} V '
+              '(cap 3.0 V: at the cap means torque-limited)')
 
     surge = results['Wheels together (surge)'][1]
     steer_freq, steer = results['Wheels against each other (steer)']
@@ -114,7 +123,7 @@ def main():
     path = folder / f'run_{datetime.now():%Y%m%d_%H%M%S}.csv'
     with path.open('w', newline='') as file:
         writer = csv.writer(file)
-        writer.writerow(['time_s', 'gyro_rad_s', 'left_rpm', 'right_rpm'])
+        writer.writerow(['time_s', 'gyro_rad_s', 'left_rpm', 'right_rpm', 'left_v', 'right_v'])
         writer.writerows(rows)
     print(f'Saved {len(rows)} samples to {path}\n')
     summarize(rows)
