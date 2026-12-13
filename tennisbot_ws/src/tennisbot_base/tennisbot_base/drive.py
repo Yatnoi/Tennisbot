@@ -20,7 +20,8 @@ class DriveConfig:
     kp: float = 0.08
     ki: float = 0.5
     max_rpm: int = 200         # firmware faults on any command above this
-    rpm_ramp: int = 200        # acceleration limit inside the firmware, RPM per second
+    rpm_ramp: int = 80         # acceleration limit inside the firmware, RPM per second
+    align_mv: int = 1500       # calibration field strength; firmware default 1000, max 1500
 
     @classmethod
     def from_dict(cls, values):
@@ -104,7 +105,7 @@ class DualDrive:
             motor.configure(bus_mv, cap_mv)
             time.sleep(SETTLE_S)
 
-        for param in ('max_rpm', 'rpm_ramp'):
+        for param in ('max_rpm', 'rpm_ramp', 'align_mv'):
             wanted = getattr(cfg, param)
             if motor.read_param(param) != wanted:
                 motor.set_param(param, wanted)
@@ -119,24 +120,30 @@ class DualDrive:
             raise MotorError(f'{name}: configuration rejected: {telemetry}')
 
     def _calibrate(self):
-        pending = [m for m in self.motors if m.status().state == State.UNCALIBRATED]
-        if not pending:
-            return
-        self.log('Calibrating motors; wheels will move slightly')
-        for motor in pending:
-            motor.calibrate()
+        """Calibrate one motor at a time, as the original bench tool did."""
+        for motor in self.motors:
+            if motor.status().state == State.UNCALIBRATED:
+                self._calibrate_one(motor)
+
+    def _calibrate_one(self, motor):
+        name = f'0x{motor.address:02x}'
+        self.log(f'{name}: calibrating; the wheel will move slightly')
+        motor.calibrate()
         time.sleep(SETTLE_S)
         deadline = time.monotonic() + 12.0
-        while pending:
+        while True:
+            motor.keepalive()   # calibration is also under the 200 ms watchdog
+            telemetry = motor.status()
+            if telemetry.state != State.CALIBRATING:
+                break
             if time.monotonic() > deadline:
                 self.stop()
-                raise MotorError('Calibration timed out')
-            for motor in list(pending):
-                motor.keepalive()   # calibration is also under the 200 ms watchdog
-                telemetry = motor.status()
-                if telemetry.state == State.READY:
-                    pending.remove(motor)
-                elif telemetry.state != State.CALIBRATING:
-                    self.stop()
-                    raise MotorError(f'0x{motor.address:02x}: calibration failed: {telemetry}')
+                raise MotorError(f'{name}: calibration timed out')
             time.sleep(0.04)
+        # Expected 11. The firmware rejects roughly anything outside 10.2 to 11.9.
+        pole_pairs = motor.read_config().pole_pairs
+        if telemetry.state != State.READY:
+            self.stop()
+            raise MotorError(f'{name}: calibration failed (measured {pole_pairs:.2f} pole pairs, '
+                             f'expected 11): {telemetry}')
+        self.log(f'{name}: calibrated, measured {pole_pairs:.2f} pole pairs (expected 11)')

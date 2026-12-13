@@ -40,7 +40,7 @@ def test_bring_up_from_power_on(bus):
     for node in bus.nodes.values():
         assert node.state == State.ARMED
         assert (node.bus_mv, node.cap_mv) == (12000, 3000)
-        assert node.settings[2] == 200          # rpm_ramp from config
+        assert node.settings[5] == 1500         # align_mv from config
         assert node.calibrations == 1
 
 

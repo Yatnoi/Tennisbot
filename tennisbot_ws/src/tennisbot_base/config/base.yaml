@@ -15,7 +15,9 @@ base_node:
     kp: 0.08
     ki: 0.5
     max_rpm: 200          # 200 RPM = 0.84 m/s. Firmware allows up to 467.
-    rpm_ramp: 200         # acceleration limit, RPM per second (firmware default 80)
+    rpm_ramp: 80          # acceleration limit, RPM per second (firmware default 80)
+    align_mv: 1500        # calibration field strength in mV (firmware default 1000, max 1500).
+                          # Raise if calibration reports pole pairs well above 11.
 
     # Geometry.
     wheel_radius_m: 0.040
