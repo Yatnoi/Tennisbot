@@ -16,6 +16,10 @@ base_node:
     ki: 0.5
     max_rpm: 200          # 200 RPM = 0.84 m/s. Firmware allows up to 467.
     rpm_ramp: 80          # acceleration limit, RPM per second (firmware default 80)
+    vq_ramp_mv_s: 3000    # how fast the speed loop may change motor voltage, mV/s (firmware
+                          # default 3000, max 20000). Wheels need about 1.1 V to start moving,
+                          # so at 3000 they sit still for about 0.4 s before anything happens.
+    filter_ms: 30         # speed measurement filter (firmware default 30)
     align_mv: 1500        # calibration field strength in mV (firmware default 1000, max 1500).
                           # Raise if calibration reports pole pairs well above 11.
 
@@ -28,8 +32,8 @@ base_node:
     imu_address: 104      # 0x68
     imu_yaw_sign: 1       # flip to -1 if base_node says the gyro and wheels disagree
     heading_hold: true    # keep straight while angular.z is 0
-    heading_gain: 3.0     # P: rad/s of correction per rad of heading error
-    heading_damping: 0.2  # D: correction per rad/s of measured turn rate. Raise to calm a weave.
+    heading_gain: 3     # P: rad/s of correction per rad of heading error
+    heading_damping: 0.4  # D: correction per rad/s of measured turn rate. Raise to calm a weave.
     heading_max_rad_s: 0.6
 
     rate_hz: 30.0         # control loop; must stay well above 5 Hz (firmware watchdog is 200 ms)

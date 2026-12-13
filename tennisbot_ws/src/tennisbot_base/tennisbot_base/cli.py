@@ -3,6 +3,7 @@
     ros2 run tennisbot_base motor_cli status
     ros2 run tennisbot_base motor_cli config          # show configuration and all settings
     ros2 run tennisbot_base motor_cli bringup         # configure, calibrate, arm, then stop
+    ros2 run tennisbot_base motor_cli calibrate       # calibrate both again, even if calibrated
     ros2 run tennisbot_base motor_cli drive 60 60     # wheel RPM, left right, for 2 s
     ros2 run tennisbot_base motor_cli stop
 
@@ -36,7 +37,7 @@ def main():
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--config', help='parameter file (default: config/base.yaml)')
     commands = parser.add_subparsers(dest='action', required=True)
-    for name in ('status', 'config', 'bringup', 'stop'):
+    for name in ('status', 'config', 'bringup', 'calibrate', 'stop'):
         commands.add_parser(name)
     drive_parser = commands.add_parser('drive')
     drive_parser.add_argument('left', type=float, help='left wheel RPM, positive = forward')
@@ -62,6 +63,9 @@ def main():
             drive.bring_up()
             drive.stop()
             print('Both motors configured and calibrated.')
+        elif args.action == 'calibrate':
+            drive.recalibrate()
+            drive.stop()
         elif args.action == 'drive':
             drive.bring_up()
             end = time.monotonic() + args.seconds
@@ -70,7 +74,7 @@ def main():
                 print(' | '.join(str(t) for t in drive.read()), flush=True)
                 time.sleep(0.04)
     finally:
-        if args.action in ('bringup', 'drive'):
+        if args.action in ('bringup', 'calibrate', 'drive'):
             drive.stop()
         bus.close()
 

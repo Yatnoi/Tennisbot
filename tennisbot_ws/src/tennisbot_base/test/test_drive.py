@@ -62,6 +62,14 @@ def test_recovers_from_watchdog_fault(bus):
     assert bus.nodes[0x10].calibrations == 1
 
 
+def test_recalibrate_forces_calibration(bus):
+    drive = make(bus)
+    drive.bring_up()
+    drive.recalibrate()
+    assert [n.calibrations for n in bus.nodes.values()] == [2, 2]
+    assert all(n.state == State.READY for n in bus.nodes.values())
+
+
 def test_init_fault_is_not_cleared(bus):
     bus.nodes[0x10].latch(Fault.INIT)
     with pytest.raises(MotorError):

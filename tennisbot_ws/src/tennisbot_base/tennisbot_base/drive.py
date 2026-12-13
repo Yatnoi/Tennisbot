@@ -22,6 +22,8 @@ class DriveConfig:
     max_rpm: int = 200         # firmware faults on any command above this
     rpm_ramp: int = 80         # acceleration limit inside the firmware, RPM per second
     align_mv: int = 1500       # calibration field strength; firmware default 1000, max 1500
+    vq_ramp_mv_s: int = 3000   # how fast the speed loop may change motor voltage, mV/s
+    filter_ms: int = 30        # speed measurement filter (firmware default)
 
     @classmethod
     def from_dict(cls, values):
@@ -105,7 +107,7 @@ class DualDrive:
             motor.configure(bus_mv, cap_mv)
             time.sleep(SETTLE_S)
 
-        for param in ('max_rpm', 'rpm_ramp', 'align_mv'):
+        for param in ('max_rpm', 'rpm_ramp', 'align_mv', 'vq_ramp_mv_s', 'filter_ms'):
             wanted = getattr(cfg, param)
             if motor.read_param(param) != wanted:
                 motor.set_param(param, wanted)
@@ -118,6 +120,14 @@ class DualDrive:
         telemetry = motor.status()
         if telemetry.state not in (State.UNCALIBRATED, State.READY):
             raise MotorError(f'{name}: configuration rejected: {telemetry}')
+
+    def recalibrate(self):
+        """Calibrate both motors again, even if they are already calibrated."""
+        self.stop()
+        for motor in self.motors:
+            self._prepare(motor)
+        for motor in self.motors:
+            self._calibrate_one(motor)
 
     def _calibrate(self):
         """Calibrate one motor at a time, as the original bench tool did."""
@@ -140,10 +150,12 @@ class DualDrive:
                 self.stop()
                 raise MotorError(f'{name}: calibration timed out')
             time.sleep(0.04)
-        # Expected 11. The firmware rejects roughly anything outside 10.2 to 11.9.
-        pole_pairs = motor.read_config().pole_pairs
         if telemetry.state != State.READY:
+            # Expected 11. The firmware rejects roughly anything outside 10.2 to 11.9.
+            pole_pairs = motor.read_config().pole_pairs
             self.stop()
             raise MotorError(f'{name}: calibration failed (measured {pole_pairs:.2f} pole pairs, '
                              f'expected 11): {telemetry}')
-        self.log(f'{name}: calibrated, measured {pole_pairs:.2f} pole pairs (expected 11)')
+        config = motor.read_config()
+        self.log(f'{name}: calibrated, measured {config.pole_pairs:.2f} pole pairs (expected 11), '
+                 f'electrical zero {config.zero_deg:.1f} deg')
