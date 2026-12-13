@@ -29,6 +29,7 @@ from tf2_ros import TransformBroadcaster
 from .drive import DriveConfig, DualDrive
 from .imu import Gyro
 from .kinematics import body, integrate, wheels
+from .params import declare_all
 from .v4 import COUNTS_PER_REV, fault_text, I2CBus, MotorError, State
 
 RAD_S_TO_RPM = 60 / (2 * math.pi)
@@ -46,9 +47,7 @@ class BaseNode(Node):
                         use_imu=True, imu_address=0x68, imu_yaw_sign=1,
                         heading_hold=True, heading_gain=3.0, heading_damping=0.2,
                         heading_max_rad_s=0.6)
-        for name, value in defaults.items():
-            self.declare_parameter(name, value)
-        p = {name: self.get_parameter(name).value for name in defaults}
+        p = declare_all(self, defaults)
         self.p = p
         self.radius, self.track = p['wheel_radius_m'], p['wheel_track_m']
 

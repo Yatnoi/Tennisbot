@@ -10,6 +10,7 @@ from rclpy.qos import DurabilityPolicy, QoSProfile
 from std_msgs.msg import Bool
 from std_srvs.srv import Trigger
 
+from .params import declare_all
 from .servo import Servo
 
 
@@ -23,9 +24,7 @@ class ArmNode(Node):
             hold_closed=True,        # keep driving the servo while closed
             travel_s=0.5,
         )
-        for name, value in defaults.items():
-            self.declare_parameter(name, value)
-        self.p = {name: self.get_parameter(name).value for name in defaults}
+        self.p = declare_all(self, defaults)
         self.servo = Servo(self.p['gpio'])
         latched = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL)
         self.state_pub = self.create_publisher(Bool, '/arm/closed', latched)

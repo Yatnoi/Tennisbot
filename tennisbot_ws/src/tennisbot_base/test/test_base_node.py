@@ -97,6 +97,20 @@ def test_heading_damping_resists_turning(robot):
     assert node.hold_heading(0.2, 0.0) == pytest.approx(-0.2 * 0.5)
 
 
+def test_whole_numbers_accepted_for_decimal_settings():
+    rclpy.init()
+    try:
+        node = rclpy.create_node('params_test', parameter_overrides=[
+            rclpy.parameter.Parameter('heading_gain', value=3)])
+        from tennisbot_base.params import declare_all
+        values = declare_all(node, {'heading_gain': 1.5, 'max_rpm': 200})
+        assert values == {'heading_gain': 3.0, 'max_rpm': 200}
+        assert isinstance(values['heading_gain'], float)
+        node.destroy_node()
+    finally:
+        rclpy.shutdown()
+
+
 def test_recovers_from_fault_and_estop(robot):
     node, helper, bus = robot
     spin(node, helper, 0.3)

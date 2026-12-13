@@ -31,7 +31,7 @@ base_node:
     imu_address: 104      # 0x68
     imu_yaw_sign: 1       # flip to -1 if base_node says the gyro and wheels disagree
     heading_hold: true    # keep straight while angular.z is 0
-    heading_gain: 3     # P: rad/s of correction per rad of heading error
+    heading_gain: 3.0    # P: rad/s of correction per rad of heading error
     heading_damping: 0.4  # D: correction per rad/s of measured turn rate. Raise to calm a weave.
     heading_max_rad_s: 0.6
 
