@@ -1,0 +1,142 @@
+"""Both wheel motors as one drive: bring-up, commands, stop. No ROS dependency."""
+from dataclasses import dataclass, fields
+import time
+
+from .v4 import Fault, Motor, MotorError, SETTLE_S, State
+
+IDLE_STATES = (State.UNCONFIGURED, State.UNCALIBRATED, State.READY)
+
+
+@dataclass
+class DriveConfig:
+    """Everything the motors need. base.yaml overrides these defaults."""
+
+    left_address: int = 0x10
+    right_address: int = 0x11
+    left_sign: int = 1         # +1 if positive RPM drives that wheel forward
+    right_sign: int = -1
+    bus_voltage: float = 12.0
+    voltage_cap: float = 3.0   # firmware ceiling is 3.0 V and bus_voltage / 4
+    kp: float = 0.08
+    ki: float = 0.5
+    max_rpm: int = 200         # firmware faults on any command above this
+    rpm_ramp: int = 200        # acceleration limit inside the firmware, RPM per second
+
+    @classmethod
+    def from_dict(cls, values):
+        names = {f.name for f in fields(cls)}
+        return cls(**{k: v for k, v in values.items() if k in names})
+
+
+class DualDrive:
+    """Left and right motor. Wheel speeds are in RPM, positive = robot forward."""
+
+    def __init__(self, bus, config=None, log=print):
+        self.config = config or DriveConfig()
+        self.log = log
+        self.left = Motor(bus, self.config.left_address)
+        self.right = Motor(bus, self.config.right_address)
+        self.motors = (self.left, self.right)
+        self.signs = (self.config.left_sign, self.config.right_sign)
+
+    def read(self):
+        """Return (left, right) telemetry."""
+        return self.left.status(), self.right.status()
+
+    def stop(self):
+        """Disable both outputs. Tries both even if one fails."""
+        error = None
+        for motor in self.motors:
+            try:
+                motor.stop()
+            except OSError as exc:
+                error = exc
+        if error:
+            raise error
+
+    def command(self, left_rpm, right_rpm):
+        """Send wheel speeds, clamped to max_rpm. Call at 10 Hz or faster while armed."""
+        limit = self.config.max_rpm
+        for motor, sign, rpm in zip(self.motors, self.signs, (left_rpm, right_rpm)):
+            motor.set_rpm(sign * max(-limit, min(limit, rpm)))
+
+    def bring_up(self):
+        """Take both motors from any state to ARMED.
+
+        Clears faults, configures, calibrates only if needed (the wheels move
+        about 2 cm back and forth), then arms. After this returns, command()
+        must be called repeatedly or the firmware watchdog trips after 200 ms.
+        """
+        for motor in self.motors:
+            self._prepare(motor)
+        self._calibrate()
+        for motor in self.motors:
+            motor.arm()
+        for motor in self.motors:
+            motor.wait_for((State.ARMED,), 0.3)
+            motor.set_rpm(0)
+
+    def _prepare(self, motor):
+        name = f'0x{motor.address:02x}'
+        telemetry = motor.status()
+
+        if telemetry.state == State.FAULT:
+            if telemetry.faults & Fault.INIT:
+                raise MotorError(f'{name}: INIT fault, power-cycle the controller')
+            self.log(f'{name}: clearing fault {Fault(telemetry.faults).name}')
+            # The firmware only clears once the wheel has nearly stopped.
+            deadline = time.monotonic() + 3.0
+            while telemetry.state == State.FAULT:
+                if time.monotonic() > deadline:
+                    raise MotorError(f'{name}: fault will not clear: {telemetry}')
+                motor.clear_fault()
+                time.sleep(0.05)
+                telemetry = motor.status()
+        elif telemetry.state not in IDLE_STATES:
+            motor.stop()
+            telemetry = motor.wait_for(IDLE_STATES, 0.3)
+
+        cfg = self.config
+        bus_mv, cap_mv = round(cfg.bus_voltage * 1000), round(cfg.voltage_cap * 1000)
+        current = motor.read_config()
+        configured = (current.bus_mv, current.cap_mv) == (bus_mv, cap_mv)
+        if telemetry.state == State.UNCONFIGURED or not configured:
+            motor.configure(bus_mv, cap_mv)
+            time.sleep(SETTLE_S)
+
+        for param in ('max_rpm', 'rpm_ramp'):
+            wanted = getattr(cfg, param)
+            if motor.read_param(param) != wanted:
+                motor.set_param(param, wanted)
+                time.sleep(SETTLE_S)
+
+        if abs(current.kp - cfg.kp) > 0.0005 or abs(current.ki - cfg.ki) > 0.0005:
+            motor.set_pi(cfg.kp, cfg.ki)
+            time.sleep(SETTLE_S)
+
+        telemetry = motor.status()
+        if telemetry.state not in (State.UNCALIBRATED, State.READY):
+            raise MotorError(f'{name}: configuration rejected: {telemetry}')
+
+    def _calibrate(self):
+        pending = [m for m in self.motors if m.status().state == State.UNCALIBRATED]
+        if not pending:
+            return
+        self.log('Calibrating motors; wheels will move slightly')
+        for motor in pending:
+            motor.calibrate()
+        time.sleep(SETTLE_S)
+        deadline = time.monotonic() + 12.0
+        while pending:
+            if time.monotonic() > deadline:
+                self.stop()
+                raise MotorError('Calibration timed out')
+            for motor in list(pending):
+                motor.keepalive()   # calibration is also under the 200 ms watchdog
+                telemetry = motor.status()
+                if telemetry.state == State.READY:
+                    pending.remove(motor)
+                elif telemetry.state != State.CALIBRATING:
+                    self.stop()
+                    raise MotorError(f'0x{motor.address:02x}: calibration failed: {telemetry}')
+            time.sleep(0.04)

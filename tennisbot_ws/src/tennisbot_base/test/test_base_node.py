@@ -1,0 +1,83 @@
+"""Run the real node against the fake controllers: cmd_vel in, odometry out."""
+import math
+import time
+from unittest.mock import patch
+
+from fake_firmware import FakeBus
+from geometry_msgs.msg import Twist
+from nav_msgs.msg import Odometry
+import pytest
+import rclpy
+from std_srvs.srv import Trigger
+from tennisbot_base import base_node
+from tennisbot_base.v4 import Fault, State
+
+
+@pytest.fixture
+def robot():
+    bus = FakeBus()
+    bus.close = lambda: None
+    rclpy.init()
+    with patch.object(base_node, 'I2CBus', lambda number: bus), \
+            patch('tennisbot_base.drive.time.sleep'):
+        node = base_node.BaseNode()
+        helper = rclpy.create_node('helper')
+        yield node, helper, bus
+        node.close()
+    node.destroy_node()
+    helper.destroy_node()
+    rclpy.shutdown()
+
+
+def spin(node, helper, seconds):
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        rclpy.spin_once(node, timeout_sec=0.01)
+        rclpy.spin_once(helper, timeout_sec=0.01)
+
+
+def test_drives_and_reports_odometry(robot):
+    node, helper, bus = robot
+    left, right = bus.nodes[0x10], bus.nodes[0x11]
+    odom = []
+    helper.create_subscription(Odometry, '/odom', odom.append, 10)
+    pub = helper.create_publisher(Twist, '/cmd_vel', 10)
+
+    spin(node, helper, 0.3)
+    assert left.state == right.state == State.ARMED
+
+    command = Twist()
+    command.linear.x = 0.2
+    pub.publish(command)
+    spin(node, helper, 0.3)
+    expected_rpm = 0.2 / 0.040 * 60 / (2 * math.pi)
+    assert left.target == pytest.approx(expected_rpm, abs=0.1)
+    assert right.target == pytest.approx(-expected_rpm, abs=0.1)    # right motor is mirrored
+
+    # One wheel turn forward on both sides = one circumference of travel.
+    left.counts += 4096
+    right.counts -= 4096
+    spin(node, helper, 0.2)
+    assert odom[-1].pose.pose.position.x == pytest.approx(2 * math.pi * 0.040, abs=1e-3)
+    assert odom[-1].pose.pose.position.y == pytest.approx(0, abs=1e-6)
+
+    # No more commands: coast after the timeout.
+    spin(node, helper, 0.8)
+    assert left.target == right.target == 0
+
+
+def test_recovers_from_fault_and_estop(robot):
+    node, helper, bus = robot
+    spin(node, helper, 0.3)
+    bus.nodes[0x10].latch(Fault.WATCHDOG)
+    spin(node, helper, base_node.RETRY_S + 0.5)
+    assert all(n.state == State.ARMED for n in bus.nodes.values())
+
+    estop = helper.create_client(Trigger, '/base/estop')
+    estop.call_async(Trigger.Request())
+    spin(node, helper, 0.5)
+    assert all(n.state == State.READY for n in bus.nodes.values())
+
+    helper.create_client(Trigger, '/base/enable').call_async(Trigger.Request())
+    spin(node, helper, 0.5)
+    assert all(n.state == State.ARMED for n in bus.nodes.values())

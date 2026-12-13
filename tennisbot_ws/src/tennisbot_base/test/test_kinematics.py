@@ -1,7 +1,7 @@
 """Pure mathematical unit tests; no ROS, hardware, or mock backend."""
 import math
 import unittest
-from tennisbot_control.kinematics import wheels, body, integrate
+from tennisbot_base.kinematics import wheels, body, integrate
 
 
 class KinematicsTests(unittest.TestCase):

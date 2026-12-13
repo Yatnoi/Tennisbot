@@ -1,0 +1,34 @@
+# The one place for base settings. Used by base_node, arm_node and motor_cli.
+
+base_node:
+  ros__parameters:
+    # Motor controllers (I2C). 16 = 0x10, 17 = 0x11.
+    i2c_bus: 1
+    left_address: 16
+    right_address: 17
+    left_sign: 1          # +1 if positive RPM drives that wheel forward
+    right_sign: -1
+
+    # Sent to the firmware at start-up.
+    bus_voltage: 12.0
+    voltage_cap: 3.0      # firmware allows at most 3.0 V
+    kp: 0.08
+    ki: 0.5
+    max_rpm: 200          # 200 RPM = 0.84 m/s. Firmware allows up to 467.
+    rpm_ramp: 200         # acceleration limit, RPM per second (firmware default 80)
+
+    # Geometry.
+    wheel_radius_m: 0.040
+    wheel_track_m: 0.135
+
+    rate_hz: 30.0         # control loop; must stay well above 5 Hz (firmware watchdog is 200 ms)
+    cmd_timeout_s: 0.5    # coast if /cmd_vel goes quiet this long
+    publish_tf: true
+
+arm_node:
+  ros__parameters:
+    gpio: 11              # BCM number. Physical pin 23 = GPIO11.
+    open_pulse_us: 1000   # servo pulse widths; tune on the real arm (SG90 range about 500-2500)
+    closed_pulse_us: 2000
+    hold_closed: true     # keep the servo powered while closed so the ball cannot push it open
+    travel_s: 0.5
