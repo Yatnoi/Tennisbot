@@ -9,7 +9,9 @@ class FakeNode:
     def wait_state(self,states,*args,**kw):
         if self.state not in states:raise m.MotorError('state mismatch')
         return self.status()
-    def config(self):return dict(calibrated=True,encoder_valid=True,library_ok=True,bus_v=12.,cap_v=1.,kp=.08,ki=.5)
+    def config(self):
+        c=m.load_config(BASE)  # mirror the config file so the fake never drifts from it
+        return dict(calibrated=True,encoder_valid=True,library_ok=True,bus_v=c['bus_voltage'],cap_v=c['voltage_cap'],kp=c['left']['kp'],ki=c['left']['ki'])
     def get_param(self,k):return m.load_config(BASE)['node_parameters'][k]
     def arm(self):self.state=4
     def rpm(self,r):
