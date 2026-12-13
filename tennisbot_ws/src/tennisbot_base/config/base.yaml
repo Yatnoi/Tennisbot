@@ -17,8 +17,7 @@ base_node:
     max_rpm: 200          # 200 RPM = 0.84 m/s. Firmware allows up to 467.
     rpm_ramp: 80          # acceleration limit, RPM per second (firmware default 80)
     vq_ramp_mv_s: 12000   # how fast the speed loop may change motor voltage, mV/s (firmware
-                          # default 3000, max 20000). Wheels need about 1.1 V to start moving,
-                          # so at 3000 they sit still for about 0.4 s before anything happens.
+                          # default 3000, max 20000). Must be fast enough not to blunt kp.
     filter_ms: 30         # speed measurement filter (firmware default 30)
     align_mv: 1500        # calibration field strength in mV (firmware default 1000, max 1500).
                           # Raise if calibration reports pole pairs well above 11.
