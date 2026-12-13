@@ -1,0 +1,13 @@
+diff --git a/src/CameraNode.cpp b/src/CameraNode.cpp
+index 6e987ba..a0b3c67 100644
+--- a/src/CameraNode.cpp
++++ b/src/CameraNode.cpp
+@@ -640,7 +640,7 @@ CameraNode::process(libcamera::Request *const request)
+ 
+       // send image data
+       std_msgs::msg::Header hdr;
+-      hdr.stamp = rclcpp::Time(time_offset + int64_t(metadata.timestamp));
++      hdr.stamp = this->now();
+       hdr.frame_id = "camera";
+       const libcamera::StreamConfiguration &cfg = stream->configuration();
+ 
