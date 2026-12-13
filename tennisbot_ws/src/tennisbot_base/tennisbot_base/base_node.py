@@ -44,7 +44,8 @@ class BaseNode(Node):
                         wheel_track_m=0.135, rate_hz=30.0, cmd_timeout_s=0.5,
                         publish_tf=True, odom_frame='odom', base_frame='base_link',
                         use_imu=True, imu_address=0x68, imu_yaw_sign=1,
-                        heading_hold=True, heading_gain=3.0, heading_max_rad_s=0.6)
+                        heading_hold=True, heading_gain=3.0, heading_damping=0.2,
+                        heading_max_rad_s=0.6)
         for name, value in defaults.items():
             self.declare_parameter(name, value)
         p = {name: self.get_parameter(name).value for name in defaults}
@@ -177,7 +178,11 @@ class BaseNode(Node):
         return 0.5 * (rate + previous) * dt      # trapezoid
 
     def hold_heading(self, v, w):
-        """While driving straight, steer back to the heading the straight run started at."""
+        """While driving straight, steer back to the heading the straight run started at.
+
+        PD control: P pulls toward the held heading, D (from the gyro rate, so no
+        noisy differentiation) resists turning and damps the weave.
+        """
         if not (self.p['heading_hold'] and self.gyro is not None
                 and abs(w) < 1e-3 and abs(v) > 1e-3):
             self.hold_yaw = None
@@ -186,8 +191,10 @@ class BaseNode(Node):
         if self.hold_yaw is None:
             self.hold_yaw = yaw
         error = math.atan2(math.sin(self.hold_yaw - yaw), math.cos(self.hold_yaw - yaw))
+        rate = self.last_rate or 0.0
+        correction = self.p['heading_gain'] * error - self.p['heading_damping'] * rate
         limit = self.p['heading_max_rad_s']
-        return max(-limit, min(limit, self.p['heading_gain'] * error))
+        return max(-limit, min(limit, correction))
 
     def check_imu_sign(self, wheel_rate):
         """Warn once if the gyro and the wheels disagree about which way the robot turns."""

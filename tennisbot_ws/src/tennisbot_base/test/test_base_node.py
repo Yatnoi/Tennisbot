@@ -89,6 +89,14 @@ def test_heading_hold_steers_back(robot):
     assert left.target > abs(right.target) + 1    # left wheel faster = steering right
 
 
+def test_heading_damping_resists_turning(robot):
+    node, helper, bus = robot
+    node.pose = (0.0, 0.0, 0.0)
+    node.hold_yaw = 0.0                 # on the held heading ...
+    node.last_rate = 0.5                # ... but turning left at 0.5 rad/s
+    assert node.hold_heading(0.2, 0.0) == pytest.approx(-0.2 * 0.5)
+
+
 def test_recovers_from_fault_and_estop(robot):
     node, helper, bus = robot
     spin(node, helper, 0.3)
