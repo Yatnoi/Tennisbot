@@ -19,10 +19,10 @@ class ArmNode(Node):
         super().__init__('arm_node')
         defaults = dict(
             gpio=11,                 # BCM number; physical pin 23
-            open_pulse_us=1000,      # tune both on the real arm
-            closed_pulse_us=2000,
+            open_pulse_us=610,       # arm 45 deg up (tuned 2026-12-15)
+            closed_pulse_us=1110,    # arm at the bottom; longer pulses push it into a stall
             hold_closed=True,        # keep driving the servo while closed
-            travel_s=0.5,
+            travel_s=0.6,
         )
         self.p = declare_all(self, defaults)
         self.servo = Servo(self.p['gpio'])
