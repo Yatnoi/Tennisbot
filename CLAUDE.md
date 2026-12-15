@@ -71,6 +71,19 @@ Still unknown or unchecked:
 - `focal_px` = 1420, measured with a ball at 1.00 m (95 px).
 - `base.yaml` has `bus_voltage: 12.0`, but the battery is 4S (14.8–16.8 V). Check how the firmware uses it before changing it.
 
+## Status (2026-12-15)
+
+- **First real retrieval worked:** a ball 1 m ahead was caught on the first try in 17 s. The ball went under the camera at 0.16 m and the rest was driven blind.
+- **Arm:** tuned to open 610 µs and closed 1110 µs, with smooth ramps. The servo no longer pulses while closed, because software PWM on GPIO11 jitters. Moving the signal to GPIO18 (physical pin 12, hardware PWM) is the proper fix, deferred for now.
+- **Turn failure:** a 180° turn struggled, then both motors latched WATCHDOG. The likely cause is the flaky IMU: a failing I2C read can block about 0.3 s. `base_node` now drops the gyro after 3 failed reads in a row. The left motor then failed recalibration on the floor; it calibrates fine with the wheels lifted.
+- **Next:**
+  1. Secure the IMU wiring.
+  2. Lift the wheels and run `motor_cli bringup`.
+  3. Start `base_node` with the robot still on the floor.
+  4. Redo the turn while running `record`, to see whether the motors hit the 3.0 V cap.
+  5. Then the remaining vision tests: a person at 3–5 m, far balls, several balls.
+- **Lesson:** don't loop-probe I2C while `base_node` runs. A long IMU probe loop hung the whole bus, and only a power cycle freed it.
+
 ## Status (2026-12-12)
 
 - Done:
