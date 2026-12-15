@@ -17,7 +17,7 @@ A ball-boy robot. It finds tennis balls, collects one at a time and pushes each 
   - The firmware already checks the watchdog, encoder loss, nFAULT, overspeed, stall and bounds.
 - **Battery:** 4S 18650 Li-ion pack (16.8 V full, 14.8 V nominal, about 12 V empty). It has **no BMS and no voltage monitoring**. On 2026-12-12 the pack ran down to about 2.5 V per cell (about 10 V), and both DRV8313 boards latched DRIVER faults at once. A low battery shows up as simultaneous DRIVER faults on both boards and failed calibrations; check the battery first. A BMS or low-voltage alarm is recommended.
 - **Geometry:** 80 mm wheels, 135 mm track (measured).
-- **Camera:** IMX708 on the roof, mounted 100 mm off the ground for now. Keep the mount pose as editable parameters. Balls leave the camera's view during the final approach, so the last stretch is driven blind.
+- **Camera:** Arducam 12 MP IMX708 module on the roof (since 2026-12-15), mounted 100 mm off the ground for now. Autofocus is not active. 1920x1080 uses the full-width sensor mode; smaller sizes crop the view. Keep the mount pose as editable parameters. Balls leave the camera's view during the final approach, so the last stretch is driven blind.
 - **Collector:** a chamber with an arm the robot closes, which holds one ball. The ball rolls along with the robot. To deliver, the robot pushes the ball toward the player hard enough to reach their racquet, but not so far that it gets in the way of collecting the rest.
 - **Arm servo:** SG90, signal on Pi physical pin 23 (GPIO11, software PWM). The pulse widths in `base.yaml` are untuned.
 - **IMU:** MPU6500 at `0x68` on I2C bus 1, mounted flat with Z up. Gyro Z zero offset is about -1.04 deg/s, with noise about 0.1 deg/s.
@@ -39,6 +39,15 @@ A ball-boy robot. It finds tennis balls, collects one at a time and pushes each 
 3. Retrieval: the control loop after the approach, once the ball has left the camera's view.
 4. Main loop and return loop (still vague).
 5. Player cue. Left blank on purpose for now; keep it pluggable.
+
+## Vision (decided 2026-12-15)
+
+Hybrid, to save CPU on the Pi 4:
+- **Tennis balls:** HSV colour detection on every frame. The camera runs at 1080p, RGB888, 10 fps, which costs about 1.1 cores for camera plus detector.
+- **People:** YOLO11n (ONNX, 320 px, 2 threads), 2 per second, only while enabled through `/vision/people/enable`. It is for finding the player on the return trip.
+- **Range target:** reliable ball detection from near a net post out to slightly past the service line. The far corner is about 14 m away, about 7 px at 1080p.
+- **Measured costs:** YOLO11n takes 158 ms per frame on 2 threads at 320 px. OpenCV 4.6 cannot load the model, so ONNX Runtime is installed in `~/.local/tennisbot_py`, outside the system Python.
+- **Not tested yet with a real ball or person in view.** A colour calibration on real balls and a camera calibration are still to do.
 
 ## Status (2026-12-12)
 

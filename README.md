@@ -94,12 +94,37 @@ ros2 run tennisbot_base motor_cli drive 60 60   # wheel RPM for 2 s (calibrates 
 ros2 run tennisbot_base motor_cli stop
 ```
 
-**Ball detector:**
+**Vision.** The camera runs at 1920x1080 (full-width view), RGB888, 10 fps; settings are in `src/tennisbot_vision/config/camera.yaml`. Tennis balls are found by colour (HSV) on every frame. People are found by YOLO, only while switched on, because it is expensive.
 
 ```bash
-ros2 run camera_ros camera_node --ros-args -r __node:=camera -p width:=1280 -p height:=720
+ros2 run camera_ros camera_node --ros-args -r __node:=camera --params-file src/tennisbot_vision/config/camera.yaml
 ros2 run tennisbot_vision ball_detector_node --ros-args --params-file src/tennisbot_vision/config/vision.yaml
+ros2 service call /vision/people/enable std_srvs/srv/SetBool "{data: true}"    # false to stop
 ```
+
+| Topic | Contents |
+|-------|----------|
+| `/vision/balls_2d` | Ball candidates in pixels, every frame |
+| `/vision/balls_3d` | Confirmed balls in metres (needs a camera calibration) |
+| `/vision/people` | People in pixels, 2 per second while enabled |
+| `/vision/debug_image` | Camera image with balls (red/amber) and people (blue) drawn on |
+
+Measured on the Pi 4, as a share of one core: camera about 30%, vision about 80% with people detection off and about 150% with it on. With it on, balls run at about 8 fps instead of 10.
+
+**People detection setup** (once). The model export needs Ultralytics in its own environment; ONNX Runtime goes in a separate folder so it cannot replace the numpy that ROS uses.
+
+```bash
+sudo apt install python3-venv python3-pip
+python3 -m venv ~/yolo_export
+~/yolo_export/bin/pip install --extra-index-url https://download.pytorch.org/whl/cpu ultralytics onnxruntime
+mkdir -p ~/yolo_models && cd ~/yolo_models
+~/yolo_export/bin/yolo export model=yolo11n.pt format=onnx imgsz=320 opset=12 simplify=True
+mv yolo11n.onnx yolo11n_320.onnx
+~/yolo_export/bin/pip install --no-deps --target ~/.local/tennisbot_py onnxruntime==1.32.0 flatbuffers protobuf
+echo 'export PYTHONPATH=$HOME/.local/tennisbot_py:$PYTHONPATH' >> ~/.bashrc
+```
+
+YOLO11n is from Ultralytics and is licensed under AGPL-3.0.
 
 ## Tests
 
