@@ -19,7 +19,7 @@ A ball-boy robot. It finds tennis balls, collects one at a time and pushes each 
 - **Geometry:** 80 mm wheels, 135 mm track (measured).
 - **Camera:** Arducam 12 MP IMX708 module on the roof (since 2026-12-15), mounted 100 mm off the ground for now. Autofocus is not active. 1920x1080 uses the full-width sensor mode; smaller sizes crop the view. Keep the mount pose as editable parameters. Balls leave the camera's view during the final approach, so the last stretch is driven blind.
 - **Collector:** a chamber with an arm the robot closes, which holds one ball. The ball rolls along with the robot. To deliver, the robot pushes the ball toward the player hard enough to reach their racquet, but not so far that it gets in the way of collecting the rest.
-- **Arm servo:** SG90, signal on Pi physical pin 23 (GPIO11, software PWM). The pulse widths in `base.yaml` are untuned.
+- **Arm servo:** SG90, signal on Pi physical pin 23 (GPIO11, software PWM). Tuned 2026-12-15: open 610 µs (45° up), closed 1110 µs (bottom); a shorter pulse raises the arm. If nothing drives the signal pin, it floats and the servo jitters.
 - **IMU:** MPU6500 at `0x68` on I2C bus 1, mounted flat with Z up. Gyro Z zero offset is about -1.04 deg/s, with noise about 0.1 deg/s.
 - **Known quirks:** the robot curved left on straight commands, now corrected by gyro heading hold. The left motor has failed calibration before, so `align_mv` was raised to 1500 (possibly the low battery was to blame).
 
