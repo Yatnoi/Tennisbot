@@ -21,7 +21,7 @@ class ArmNode(Node):
             gpio=11,                 # BCM number; physical pin 23
             open_pulse_us=610,       # arm 45 deg up (tuned 2026-12-15)
             closed_pulse_us=1110,    # arm at the bottom; longer pulses push it into a stall
-            hold_closed=True,        # keep driving the servo while closed
+            hold_closed=False,       # True jitters on software PWM (GPIO11)
             travel_s=0.6,
         )
         self.p = declare_all(self, defaults)

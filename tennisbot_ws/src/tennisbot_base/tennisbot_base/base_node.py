@@ -59,6 +59,7 @@ class BaseNode(Node):
         self.last_rate = None       # previous gyro reading, rad/s
         self.last_tick = None
         self.hold_yaw = None        # heading to keep while driving straight
+        self.gyro_errors = 0
         self.sign_mismatch = 0
 
         self.ready = False          # motors armed and accepting commands
@@ -166,8 +167,17 @@ class BaseNode(Node):
             return None
         try:
             raw = self.gyro.raw_rate()
-        except OSError:
+            self.gyro_errors = 0
+        except OSError as exc:
+            # A failing I2C read can block for ~0.3 s, long enough to trip the motors'
+            # 200 ms watchdog. Give up on a gyro that keeps failing rather than lose the motors.
             self.last_rate = None
+            self.gyro_errors += 1
+            if self.gyro_errors >= 3:
+                self.get_logger().error(
+                    f'Gyro failed {self.gyro_errors} reads in a row ({exc}); using wheels for '
+                    'heading until restart. Check the IMU wiring.')
+                self.gyro = None
             return None
         still = (all(abs(t.rpm) < 0.5 for t in telemetry)
                  and time.monotonic() - self.cmd_time > self.p['cmd_timeout_s'])

@@ -45,5 +45,6 @@ arm_node:
     # Servo pulse widths, tuned 2026-12-15. Shorter pulse = arm higher; about 11 us per degree.
     open_pulse_us: 610    # 45 deg up from the bottom
     closed_pulse_us: 1110 # at the bottom; longer pulses push the arm into a stall
-    hold_closed: true     # keep the servo powered while closed so the ball cannot push it open
+    hold_closed: false    # true keeps pulsing while closed, but GPIO11 only has software PWM,
+                          # whose timing wobble makes the servo jitter (seen 2026-12-15)
     travel_s: 0.6         # time for each smooth open/close move
