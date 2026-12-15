@@ -7,7 +7,7 @@ setup(
     version='0.1.0',
     packages=find_packages(exclude=['test']),
     data_files=[
-        ('share/tennisbot_vision/config', ['config/vision.yaml']),
+        ('share/tennisbot_vision/config', ['config/vision.yaml', 'config/camera.yaml']),
         ('share/ament_index/resource_index/packages',
             ['resource/' + package_name]),
         ('share/' + package_name, ['package.xml']),

@@ -1,0 +1,9 @@
+# camera_ros settings. 1920x1080 uses the IMX708's full-width sensor mode
+# (smaller sizes crop the view). RGB888 and 10 fps keep the CPU cost to about
+# one core for camera + ball detection, measured on the Pi 4.
+camera:
+  ros__parameters:
+    width: 1920
+    height: 1080
+    format: RGB888
+    FrameDurationLimits: [100000, 100000]   # microseconds per frame: 10 fps

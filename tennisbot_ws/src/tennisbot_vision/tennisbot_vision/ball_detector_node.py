@@ -1,29 +1,38 @@
-"""Find tennis balls in camera images.
+"""Find tennis balls (HSV, every frame) and people (YOLO, on demand) in camera images.
 
 Subscribes:  /camera/image_raw, /camera/camera_info
-Publishes:   /vision/balls_2d   every candidate, in pixels
+Publishes:   /vision/balls_2d   every ball candidate, in pixels
              /vision/balls_3d   confirmed balls, in the camera optical frame
+             /vision/people     people, in pixels (only while enabled)
              /vision/debug_image, /vision/status
+Services:    /vision/people/enable (SetBool)  start or stop people detection
 """
 import math
+import os
+import threading
+import time
 
 import cv2
 from cv_bridge import CvBridge
 from diagnostic_msgs.msg import DiagnosticArray, DiagnosticStatus, KeyValue
 from rcl_interfaces.msg import ParameterDescriptor
 import rclpy
+from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
 from rclpy.qos import QoSProfile, ReliabilityPolicy
 from sensor_msgs.msg import CameraInfo, Image
+from std_srvs.srv import SetBool
 from vision_msgs.msg import (Detection2D, Detection2DArray, Detection3D, Detection3DArray,
                              ObjectHypothesisWithPose)
 
 from .detector import detect
 from .localization import sphere_center
+from .people import PersonDetector
 from .tracking import Tracker
 
 RED = (0, 0, 255)
 AMBER = (0, 180, 255)
+BLUE = (255, 120, 0)
 
 
 def seconds(stamp):
@@ -45,6 +54,11 @@ class BallDetector(Node):
             'track_retention_s': .25,
             'track_alpha': .65,
             'ball_diameter_m': .067,
+            'people_model': '~/yolo_models/yolo11n_320.onnx',
+            'people_threads': 2,
+            'people_rate_hz': 2.,
+            'people_min_score': .4,
+            'people_enabled': False,
         }
         for name, value in defaults.items():
             self.declare_parameter(name, value, ParameterDescriptor(read_only=True))
@@ -59,6 +73,14 @@ class BallDetector(Node):
         self.last_ok = None
         self.count = 0
 
+        # People detection runs on its own thread so it never delays ball detection.
+        self.people_detector = None
+        self.people_enabled = False
+        self.people = []
+        self.latest = None          # (bgr, header) of the newest processed frame
+        self.lock = threading.Lock()
+        self.stopping = threading.Event()
+
         best_effort = QoSProfile(depth=1, reliability=ReliabilityPolicy.BEST_EFFORT)
         reliable = QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE)
         self.balls_3d_pub = self.create_publisher(
@@ -71,7 +93,16 @@ class BallDetector(Node):
             self.debug_pub = self.create_publisher(Image, '/vision/debug_image', reliable)
         self.create_subscription(CameraInfo, '/camera/camera_info', self.on_info, best_effort)
         self.create_subscription(Image, '/camera/image_raw', self.on_image, best_effort)
+        self.people_pub = self.create_publisher(Detection2DArray, '/vision/people', best_effort)
+        self.create_service(SetBool, '/vision/people/enable', self.on_people_enable)
         self.create_timer(.5, self.publish_status)
+        # A plain thread: rclpy's multi-threaded executor costs noticeable CPU.
+        self.people_thread = threading.Thread(target=self.people_loop, daemon=True)
+        self.people_thread.start()
+        if p['people_enabled']:
+            ok, message = self.set_people_enabled(True)
+            if not ok:
+                self.get_logger().error(message)
 
     @staticmethod
     def check_parameters(p):
@@ -88,6 +119,9 @@ class BallDetector(Node):
         if not (0 < p['track_retention_s'] <= 1 and 0 < p['track_alpha'] <= 1
                 and .05 < p['ball_diameter_m'] < .09):
             raise ValueError('Invalid tracking or diameter settings')
+        if not (1 <= p['people_threads'] <= 4 and 0 < p['people_rate_hz'] <= 10
+                and 0 < p['people_min_score'] < 1):
+            raise ValueError('Invalid people detection settings')
 
     def on_info(self, msg):
         self.info = msg
@@ -163,11 +197,71 @@ class BallDetector(Node):
         self.balls_2d_pub.publish(balls_2d)
         self.last_ok = self.get_clock().now()
         self.count = len(balls)
+        with self.lock:
+            self.latest = (bgr, msg.header)
         if self.debug_pub is not None and self.debug_pub.get_subscription_count():
-            self.publish_debug(bgr, msg.header, fresh, retained)
+            self.publish_debug(bgr.copy(), msg.header, fresh, retained)
+
+    def set_people_enabled(self, enable):
+        if enable and self.people_detector is None:
+            path = os.path.expanduser(self.p['people_model'])
+            try:
+                self.people_detector = PersonDetector(path, self.p['people_threads'])
+            except Exception as exc:
+                return False, f'Could not load people model {path}: {exc}'
+        self.people_enabled = enable
+        if not enable:
+            self.people = []
+        return True, 'People detection ' + ('on' if enable else 'off')
+
+    def on_people_enable(self, request, response):
+        response.success, response.message = self.set_people_enabled(request.data)
+        self.get_logger().info(response.message)
+        return response
+
+    def people_loop(self):
+        period = 1 / self.p['people_rate_hz']
+        deadline = time.monotonic()
+        while rclpy.ok():
+            deadline = max(deadline + period, time.monotonic())
+            if self.stopping.wait(deadline - time.monotonic()):
+                return
+            if self.people_enabled:
+                try:
+                    self.detect_people()
+                except Exception:
+                    if not rclpy.ok():
+                        return      # shutting down mid-publish
+                    raise
+
+    def detect_people(self):
+        with self.lock:
+            latest, self.latest = self.latest, None
+        if latest is None or not self.fresh(latest[1]):
+            return
+        bgr, header = latest
+        try:
+            people = self.people_detector.detect(bgr, self.p['people_min_score'])
+        except Exception as exc:
+            self.get_logger().error(f'People detection failed: {exc}', throttle_duration_sec=2.)
+            return
+        self.people = people
+        out = Detection2DArray(header=header)
+        for person in people:
+            detection = Detection2D(header=header)
+            detection.bbox.center.position.x = person.x
+            detection.bbox.center.position.y = person.y
+            detection.bbox.size_x = person.width
+            detection.bbox.size_y = person.height
+            hypothesis = ObjectHypothesisWithPose()
+            hypothesis.hypothesis.class_id = 'person'
+            hypothesis.hypothesis.score = person.score
+            detection.results.append(hypothesis)
+            out.detections.append(detection)
+        self.people_pub.publish(out)
 
     def publish_debug(self, bgr, header, fresh, retained):
-        """Red outline = seen this frame, amber = remembered from a recent frame."""
+        """Red outline = ball seen this frame, amber = ball remembered, blue box = person."""
         def outline(ball, color):
             center = (round(ball.x), round(ball.y))
             axes = (round(ball.width / 2), round(ball.height / 2))
@@ -180,6 +274,11 @@ class BallDetector(Node):
             cv2.putText(bgr, label, origin, cv2.FONT_HERSHEY_SIMPLEX, .45, RED, 1)
         for track in retained:
             outline(track.ball, AMBER)
+        for person in self.people:
+            top_left = (round(person.x - person.width / 2), round(person.y - person.height / 2))
+            bottom_right = (round(person.x + person.width / 2),
+                            round(person.y + person.height / 2))
+            cv2.rectangle(bgr, top_left, bottom_right, BLUE, 2)
         image = self.bridge.cv2_to_imgmsg(bgr, encoding='bgr8')
         image.header = header
         self.debug_pub.publish(image)
@@ -194,7 +293,9 @@ class BallDetector(Node):
             level=DiagnosticStatus.OK if healthy else DiagnosticStatus.STALE,
             message='Receiving fresh images' if healthy else 'No fresh processed image',
             values=[KeyValue(key='last_candidate_count', value=str(self.count)),
-                    KeyValue(key='camera_calibrated', value=str(self.calibrated))])
+                    KeyValue(key='camera_calibrated', value=str(self.calibrated)),
+                    KeyValue(key='people_enabled', value=str(self.people_enabled)),
+                    KeyValue(key='people_count', value=str(len(self.people)))])
         msg = DiagnosticArray(status=[status])
         msg.header.stamp = now.to_msg()
         self.status_pub.publish(msg)
@@ -206,10 +307,14 @@ def main(args=None):
     try:
         node = BallDetector()
         rclpy.spin(node)
-    except KeyboardInterrupt:
+    except (KeyboardInterrupt, ExternalShutdownException):
         pass
+    except Exception:
+        if rclpy.ok():
+            raise       # a real error; otherwise a callback was cut off by shutdown
     finally:
         if node is not None:
+            node.stopping.set()
             node.destroy_node()
         if rclpy.ok():
             rclpy.shutdown()
