@@ -49,12 +49,13 @@ class BallDetector(Node):
             'min_circularity': .60,
             'min_fill': .60,
             'min_aspect': .65,
+            'min_solidity': .5,
             'max_image_age_s': .25,
             'debug_image': False,
             'track_retention_s': .25,
             'track_alpha': .65,
             'ball_diameter_m': .067,
-            'people_model': '~/yolo_models/yolo11n_320.onnx',
+            'people_model': '~/yolo_models/yolo11n_416.onnx',
             'people_threads': 2,
             'people_rate_hz': 2.,
             'people_min_score': .4,
@@ -111,7 +112,8 @@ class BallDetector(Node):
             0 <= lo <= hi <= limit for lo, hi, limit in zip(lower, upper, [179, 255, 255]))
         if not hsv_ok:
             raise ValueError('Invalid HSV bounds')
-        fractions_ok = all(0 < p[k] <= 1 for k in ('min_circularity', 'min_fill', 'min_aspect'))
+        fractions = ('min_circularity', 'min_fill', 'min_aspect', 'min_solidity')
+        fractions_ok = all(0 < p[k] <= 1 for k in fractions)
         positive_ok = all(math.isfinite(p[k]) and p[k] > 0
                           for k in ('min_diameter_px', 'max_image_age_s'))
         if not (fractions_ok and positive_ok):
@@ -149,7 +151,8 @@ class BallDetector(Node):
         try:
             bgr = self.bridge.imgmsg_to_cv2(msg, desired_encoding='bgr8')
             balls = detect(bgr, p['hsv_lower'], p['hsv_upper'], p['min_diameter_px'],
-                           p['min_circularity'], p['min_fill'], p['min_aspect'])
+                           p['min_circularity'], p['min_fill'], p['min_aspect'],
+                           p['min_solidity'])
         except Exception as exc:
             self.get_logger().error(f'Image processing failed: {exc}', throttle_duration_sec=2.)
             return

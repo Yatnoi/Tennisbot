@@ -47,7 +47,11 @@ Hybrid, to save CPU on the Pi 4:
 - **People:** YOLO11n (ONNX, 320 px, 2 threads), 2 per second, only while enabled through `/vision/people/enable`. It is for finding the player on the return trip.
 - **Range target:** reliable ball detection from near a net post out to slightly past the service line. The far corner is about 14 m away, about 7 px at 1080p.
 - **Measured costs:** YOLO11n takes 158 ms per frame on 2 threads at 320 px. OpenCV 4.6 cannot load the model, so ONNX Runtime is installed in `~/.local/tennisbot_py`, outside the system Python.
-- **Not tested yet with a real ball or person in view.** A colour calibration on real balls and a camera calibration are still to do.
+- **First real test (2026-12-15, indoors, one ball about 1–2 m away):**
+  - The ball was missed at first, because its shadowed underside is very dark (V down to 20) and the logo cuts into the mask. Fixed by lowering `hsv_lower` to [23, 100, 20] and judging shape on the convex hull, plus a solidity check. After the fix it was found on 34 of 34 frames.
+  - A backlit person scored 0.11 at 320 px and 0.78 at 416 px, so the model is now 416 px.
+  - Yellow floor tape can give 10 px false positives with the lower V floor. Courts have white lines, so this is not fixed yet; a ground-plane size check is the fix if needed.
+- Still to test: far balls (5–14 m), several balls, a person at court distance, outdoor light. A camera calibration is still to do.
 
 ## Status (2026-12-12)
 

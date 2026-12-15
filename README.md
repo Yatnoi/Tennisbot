@@ -118,8 +118,8 @@ sudo apt install python3-venv python3-pip
 python3 -m venv ~/yolo_export
 ~/yolo_export/bin/pip install --extra-index-url https://download.pytorch.org/whl/cpu ultralytics onnxruntime
 mkdir -p ~/yolo_models && cd ~/yolo_models
-~/yolo_export/bin/yolo export model=yolo11n.pt format=onnx imgsz=320 opset=12 simplify=True
-mv yolo11n.onnx yolo11n_320.onnx
+~/yolo_export/bin/yolo export model=yolo11n.pt format=onnx imgsz=416 opset=12 simplify=True
+mv yolo11n.onnx yolo11n_416.onnx
 ~/yolo_export/bin/pip install --no-deps --target ~/.local/tennisbot_py onnxruntime==1.32.0 flatbuffers protobuf
 echo 'export PYTHONPATH=$HOME/.local/tennisbot_py:$PYTHONPATH' >> ~/.bashrc
 ```

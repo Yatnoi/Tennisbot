@@ -1,15 +1,16 @@
 ball_detector_node:
   ros__parameters:
-    hsv_lower: [23, 115, 45]
+    hsv_lower: [23, 100, 20]   # low V keeps the ball's shadowed side
     hsv_upper: [42, 255, 255]
     min_diameter_px: 6.0   # about 14 m away at 1920 px wide
     min_circularity: 0.55
     min_fill: 0.60
     min_aspect: 0.75
+    min_solidity: 0.5
     max_image_age_s: 0.25
     debug_image: true
     # People detection (YOLO). Off until /vision/people/enable is called.
-    people_model: ~/yolo_models/yolo11n_320.onnx
+    people_model: ~/yolo_models/yolo11n_416.onnx   # 320 missed a dim, backlit person
     people_threads: 2       # of the Pi's 4 cores; leaves room for the motors
     people_rate_hz: 2.0
     people_min_score: 0.4
