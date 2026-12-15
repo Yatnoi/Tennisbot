@@ -5,7 +5,7 @@ import unittest
 from tennisbot_mission.retrieval import (DONE, FAILED, Retriever, Settings, from_odom,
                                          to_base, wrap)
 
-MOUTH_HALF_WIDTH = .05      # assumed: 10 cm wide mouth
+MOUTH_HALF_WIDTH = .04      # 80 mm mouth (measured)
 DT = .05                    # 20 Hz control
 CAMERA_DT = .1              # 10 fps
 
@@ -30,7 +30,9 @@ class Sim:
         if cmd.arm == 'close':
             self.arm_closed = True
             bx, by = from_odom(self.ball, self.pose)
-            inside = abs(by) < MOUTH_HALF_WIDTH - .01 and bx < self.s.mouth_x_m
+            # The ball (67 mm) must pass the mouth: only about 6 mm to spare each side.
+            inside = (abs(by) < MOUTH_HALF_WIDTH - self.s.ball_diameter_m / 2
+                      and bx < self.s.mouth_x_m)
             if inside and self.catch:
                 self.caught = True
             elif inside:

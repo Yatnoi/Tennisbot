@@ -50,6 +50,8 @@ class BallDetector(Node):
             'min_fill': .60,
             'min_aspect': .65,
             'min_solidity': .5,
+            'horizon_y_px': -1.,            # below 0: ground check off
+            'horizon_tolerance_px': 30.,
             'max_image_age_s': .25,
             'debug_image': False,
             'track_retention_s': .25,
@@ -152,7 +154,9 @@ class BallDetector(Node):
             bgr = self.bridge.imgmsg_to_cv2(msg, desired_encoding='bgr8')
             balls = detect(bgr, p['hsv_lower'], p['hsv_upper'], p['min_diameter_px'],
                            p['min_circularity'], p['min_fill'], p['min_aspect'],
-                           p['min_solidity'])
+                           p['min_solidity'],
+                           p['horizon_y_px'] if p['horizon_y_px'] >= 0 else None,
+                           p['horizon_tolerance_px'])
         except Exception as exc:
             self.get_logger().error(f'Image processing failed: {exc}', throttle_duration_sec=2.)
             return

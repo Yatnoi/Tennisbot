@@ -19,12 +19,12 @@ ACTIVE = (SEARCH, ALIGN, APPROACH, BLIND, CAPTURE, BACK_OFF, LOOK, REOPEN)
 @dataclass
 class Settings:
     # Camera. focal_px is for the image width used; check it with a ball at a known distance.
-    focal_px: float = 1480.
+    focal_px: float = 1420.
     image_width: int = 1920
     image_height: int = 1080
-    camera_x_m: float = .10         # camera ahead of the wheel axle centre
+    camera_x_m: float = .06         # camera ahead of the wheel axle centre
     camera_height_m: float = .10
-    mouth_x_m: float = .08          # collector mouth ahead of the wheel axle centre
+    mouth_x_m: float = .04          # collector mouth ahead of the wheel axle centre
     ball_diameter_m: float = .067
 
     # When a lost ball counts as "went under the camera" instead of "lost".

@@ -39,3 +39,21 @@ class TestDetector(unittest.TestCase):
         image = np.zeros((200, 200, 3), np.uint8)
         cv2.circle(image, (100, 100), 30, BALL_COLOR, 3)
         self.assertEqual(detect(image), [])
+
+    def test_ball_with_reflection_below(self):
+        image = np.zeros((300, 200, 3), np.uint8)
+        cv2.circle(image, (100, 100), 30, BALL_COLOR, -1)
+        # A dimmer, squashed reflection on a shiny floor, touching the ball.
+        cv2.ellipse(image, (100, 150), (26, 25), 0, 0, 360, (0, 160, 140), -1)
+        out = detect(image)
+        self.assertEqual(len(out), 1)
+        self.assertAlmostEqual(out[0].y, 100, delta=4)
+        self.assertAlmostEqual(out[0].height, out[0].width, delta=4)
+
+    def test_ground_check(self):
+        image = np.zeros((400, 400, 3), np.uint8)
+        cv2.circle(image, (100, 240), 20, BALL_COLOR, -1)     # 40 px ball, 40 px below horizon
+        cv2.circle(image, (300, 60), 20, BALL_COLOR, -1)      # same size, above the horizon
+        cv2.circle(image, (200, 340), 6, BALL_COLOR, -1)      # too small for that low
+        out = detect(image, horizon_y=200)
+        self.assertEqual([(round(b.x), round(b.y)) for b in out], [(100, 240)])

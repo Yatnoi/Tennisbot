@@ -3,14 +3,14 @@ retrieve_node:
   ros__parameters:
     dry_run: false            # true: decide and log, but never drive or move the arm
 
-    # Camera. focal_px is a lens-spec estimate; check it by putting a ball exactly 1.00 m
-    # in front of the camera: focal_px = ball width in pixels / 0.067.
-    focal_px: 1480.0
+    # Camera. focal_px = ball width in pixels at 1.00 m / 0.067. Measured 2026-12-15:
+    # 95 px at 1.00 m (the lens spec said 1480).
+    focal_px: 1420.0
     image_width: 1920
     image_height: 1080
-    camera_x_m: 0.10          # GUESS: measure from the wheel axle to the camera lens
+    camera_x_m: 0.06          # camera lens ahead of the wheel axle centre (measured)
     camera_height_m: 0.10
-    mouth_x_m: 0.08           # camera is about 20 mm ahead of the mouth
+    mouth_x_m: 0.04           # camera is about 20 mm ahead of the mouth
 
     # When a lost ball counts as gone under the camera (drive blind) rather than lost.
     blind_range_m: 0.45

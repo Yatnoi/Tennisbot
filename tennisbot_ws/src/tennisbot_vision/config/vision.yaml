@@ -7,6 +7,11 @@ ball_detector_node:
     min_fill: 0.60
     min_aspect: 0.75
     min_solidity: 0.5
+    # Ground check: a ball on the floor sits about one diameter below the horizon row.
+    # Calibrate: ball on the floor in view, horizon_y_px = ball centre y - ball diameter.
+    # Depends on the camera tilt; re-measure if the mount changes. -1 turns it off.
+    horizon_y_px: 432.0
+    horizon_tolerance_px: 30.0
     max_image_age_s: 0.25
     debug_image: true
     # People detection (YOLO). Off until /vision/people/enable is called.
