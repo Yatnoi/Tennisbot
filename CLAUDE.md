@@ -61,15 +61,14 @@ The owner chose to do retrieval before the remaining vision tests. The code is i
 - States: search → align → approach → blind → capture (close arm) → back off → look. If a ball is still there, it reopens the arm and retries, up to 3 attempts.
 
 Hardware facts from the owner:
-- The camera is about 20 mm ahead of the mouth, right on top of it.
+- The camera sits right at the mouth opening, 60 mm ahead of the axle centre; the chamber runs back from the mouth. The mouth is 80 mm wide (the ball is 67 mm, so about 6 mm to spare each side).
 - The arm stays open while driving and closes once a ball is in the chamber.
 - There is no chamber sensor, so a capture is verified by backing off and looking. A sensor can be added if that proves unreliable.
 - Speeds start slow and get raised once runs are repeatable.
 
 Still unknown or unchecked:
-- `camera_x_m` (axle to camera) is a guess (0.10 m).
-- `focal_px` (1480) is a lens-spec estimate; check it with a ball at 1.00 m.
-- Mouth width is unknown (the simulation assumes 10 cm).
+- `camera_x_m` = `mouth_x_m` = 0.06 m (measured).
+- `focal_px` = 1420, measured with a ball at 1.00 m (95 px).
 - `base.yaml` has `bus_voltage: 12.0`, but the battery is 4S (14.8–16.8 V). Check how the firmware uses it before changing it.
 
 ## Status (2026-12-12)

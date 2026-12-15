@@ -10,7 +10,7 @@ retrieve_node:
     image_height: 1080
     camera_x_m: 0.06          # camera lens ahead of the wheel axle centre (measured)
     camera_height_m: 0.10
-    mouth_x_m: 0.04           # camera is about 20 mm ahead of the mouth
+    mouth_x_m: 0.06           # mouth opening, right under the camera; the chamber runs back from here
 
     # When a lost ball counts as gone under the camera (drive blind) rather than lost.
     blind_range_m: 0.45
@@ -24,7 +24,7 @@ retrieve_node:
     approach_speed_m_s: 0.12
     approach_min_m_s: 0.05
     blind_speed_m_s: 0.08
-    push_past_m: 0.05         # drive the mouth this far past the ball's centre
+    push_past_m: 0.05         # drive the mouth this far past the ball centre (ball radius 33.5 mm)
 
     # Capture and check.
     arm_wait_s: 0.8

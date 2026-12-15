@@ -24,7 +24,7 @@ class Settings:
     image_height: int = 1080
     camera_x_m: float = .06         # camera ahead of the wheel axle centre
     camera_height_m: float = .10
-    mouth_x_m: float = .04          # collector mouth ahead of the wheel axle centre
+    mouth_x_m: float = .06          # collector mouth opening ahead of the wheel axle centre
     ball_diameter_m: float = .067
 
     # When a lost ball counts as "went under the camera" instead of "lost".
