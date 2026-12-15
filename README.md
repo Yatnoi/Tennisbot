@@ -16,7 +16,8 @@ A ball-boy robot: it finds tennis balls, collects one at a time, and pushes it b
 | Folder | Contents |
 |--------|----------|
 | `tennisbot_ws/src/tennisbot_base/` | Wheel motors, odometry, arm servo, bench tool |
-| `tennisbot_ws/src/tennisbot_vision/` | Ball detection |
+| `tennisbot_ws/src/tennisbot_vision/` | Ball and people detection |
+| `tennisbot_ws/src/tennisbot_mission/` | Ball retrieval (later the main loop) |
 | `tennisbot_ws/src/tennisbot_bringup/` | Launch files (not written yet) |
 | `tennisbot_ws/patches/` | Local changes to third-party code |
 | `firmware/` | STM32 motor controller sketch |
@@ -126,10 +127,22 @@ echo 'export PYTHONPATH=$HOME/.local/tennisbot_py:$PYTHONPATH' >> ~/.bashrc
 
 YOLO11n is from Ultralytics and is licensed under AGPL-3.0.
 
+**Ball retrieval** (base, arm, camera and vision must be running). Finds the nearest ball, drives to it, drives the last stretch blind once the ball is under the camera, closes the arm, then backs off and looks to check it was caught. Settings are in `src/tennisbot_mission/config/retrieve.yaml`.
+
+```bash
+ros2 run tennisbot_mission retrieve_node --ros-args --params-file src/tennisbot_mission/config/retrieve.yaml
+ros2 service call /retrieve/start std_srvs/srv/Trigger
+ros2 service call /retrieve/cancel std_srvs/srv/Trigger     # stops the robot
+ros2 topic echo /retrieve/state
+```
+
+Add `-p dry_run:=true` to see its decisions in the log without it driving or moving the arm.
+
 ## Tests
 
 ```bash
 cd tennisbot_ws/src/tennisbot_base && python3 -m pytest test      # uses simulated motor controllers
 cd tennisbot_ws/src/tennisbot_vision && python3 -m pytest test
+cd tennisbot_ws/src/tennisbot_mission && python3 -m pytest test    # retrieval against a simulated robot
 python3 -m flake8 tennisbot_ws/src                                  # style check, from the repo root
 ```

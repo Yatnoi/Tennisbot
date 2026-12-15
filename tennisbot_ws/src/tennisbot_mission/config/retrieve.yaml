@@ -1,0 +1,34 @@
+# Ball retrieval. Distances in metres, measured from the wheel axle centre.
+retrieve_node:
+  ros__parameters:
+    dry_run: false            # true: decide and log, but never drive or move the arm
+
+    # Camera. focal_px is a lens-spec estimate; check it by putting a ball exactly 1.00 m
+    # in front of the camera: focal_px = ball width in pixels / 0.067.
+    focal_px: 1480.0
+    image_width: 1920
+    image_height: 1080
+    camera_x_m: 0.10          # GUESS: measure from the wheel axle to the camera lens
+    camera_height_m: 0.10
+    mouth_x_m: 0.08           # camera is about 20 mm ahead of the mouth
+
+    # When a lost ball counts as gone under the camera (drive blind) rather than lost.
+    blind_range_m: 0.45
+    blind_bottom_frac: 0.15
+    lost_after_s: 1.0         # rides out short vision dropouts (CPU spikes)
+
+    # Speeds: start slow, raise once runs are repeatable.
+    search_turn_rad_s: 0.5
+    turn_max_rad_s: 0.8
+    turn_min_rad_s: 0.35
+    approach_speed_m_s: 0.12
+    approach_min_m_s: 0.05
+    blind_speed_m_s: 0.08
+    push_past_m: 0.05         # drive the mouth this far past the ball's centre
+
+    # Capture and check.
+    arm_wait_s: 0.8
+    back_off_m: 0.35
+    look_s: 1.2
+    max_attempts: 3
+    search_timeout_s: 30.0

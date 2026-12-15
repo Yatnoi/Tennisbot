@@ -35,8 +35,8 @@ A ball-boy robot. It finds tennis balls, collects one at a time and pushes each 
 ## Roadmap
 
 1. ✅ Cleanup and refactor: one `tennisbot_base` package (motors, odometry, arm servo, `motor_cli`), vision reformatted, style check added.
-2. 🔄 **Structured movement working on the real robot (current).**
-3. Retrieval: the control loop after the approach, once the ball has left the camera's view.
+2. 🔄 Structured movement working on the real robot.
+3. 🔄 **Retrieval (current):** the control loop after the approach, once the ball has left the camera's view.
 4. Main loop and return loop (still vague).
 5. Player cue. Left blank on purpose for now; keep it pluggable.
 
@@ -52,6 +52,25 @@ Hybrid, to save CPU on the Pi 4:
   - A backlit person scored 0.11 at 320 px and 0.78 at 416 px, so the model is now 416 px.
   - Yellow floor tape can give 10 px false positives with the lower V floor. Courts have white lines, so this is not fixed yet; a ground-plane size check is the fix if needed.
 - Still to test: far balls (5–14 m), several balls, a person at court distance, outdoor light. A camera calibration is still to do.
+
+## Retrieval (started 2026-12-15)
+
+The owner chose to do retrieval before the remaining vision tests. The code is in `tennisbot_mission`:
+- `retrieval.py` is plain Python and tested against a simulated robot. `retrieve_node` wraps it.
+- Every sighting becomes a fixed floor point in the odom frame, so the last stretch, after the ball drops under the camera, is driven on odometry plus gyro heading hold.
+- States: search → align → approach → blind → capture (close arm) → back off → look. If a ball is still there, it reopens the arm and retries, up to 3 attempts.
+
+Hardware facts from the owner:
+- The camera is about 20 mm ahead of the mouth, right on top of it.
+- The arm stays open while driving and closes once a ball is in the chamber.
+- There is no chamber sensor, so a capture is verified by backing off and looking. A sensor can be added if that proves unreliable.
+- Speeds start slow and get raised once runs are repeatable.
+
+Still unknown or unchecked:
+- `camera_x_m` (axle to camera) is a guess (0.10 m).
+- `focal_px` (1480) is a lens-spec estimate; check it with a ball at 1.00 m.
+- Mouth width is unknown (the simulation assumes 10 cm).
+- `base.yaml` has `bus_voltage: 12.0`, but the battery is 4S (14.8–16.8 V). Check how the firmware uses it before changing it.
 
 ## Status (2026-12-12)
 
