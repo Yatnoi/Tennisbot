@@ -48,3 +48,24 @@ def test_unsure_keypoints_give_nothing():
     points = person(l_wrist=(570, 200), r_wrist=(430, 200))
     points[5, 2] = .1
     assert gestures(points) == set()
+
+
+def test_one_arm_out_other_down():
+    assert gestures(person(l_elbow=(650, 400), l_wrist=(750, 405))) == {'left_out'}
+    assert gestures(person(r_elbow=(350, 400), r_wrist=(250, 405))) == {'right_out'}
+
+
+def test_both_out_is_not_one_out():
+    found = gestures(person(l_elbow=(650, 400), r_elbow=(350, 400),
+                            l_wrist=(750, 405), r_wrist=(250, 405)))
+    assert 'left_out' not in found and 'right_out' not in found
+
+
+def test_high_five():
+    # Measured from a real high five at 5 m (shoulders 88 px apart).
+    assert gestures(person(l_elbow=(600, 410), l_wrist=(585, 330))) == {'left_high_five'}
+    assert gestures(person(r_elbow=(400, 410), r_wrist=(415, 330))) == {'right_high_five'}
+
+
+def test_scratching_head_is_not_high_five():
+    assert gestures(person(l_elbow=(600, 400), l_wrist=(520, 300))) == set()

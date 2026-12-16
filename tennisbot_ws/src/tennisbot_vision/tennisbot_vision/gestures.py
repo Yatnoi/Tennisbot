@@ -10,7 +10,8 @@ import math
 NOSE, L_SHOULDER, R_SHOULDER, L_ELBOW, R_ELBOW, L_WRIST, R_WRIST, L_HIP, R_HIP = (
     0, 5, 6, 7, 8, 9, 10, 11, 12)
 
-GESTURES = ('both_up', 'left_up', 'right_up', 'arms_out', 'x_overhead')
+GESTURES = ('both_up', 'left_up', 'right_up', 'arms_out', 'left_out', 'right_out',
+            'left_high_five', 'right_high_five', 'x_overhead')
 
 
 def gestures(points, min_conf=.5):
@@ -62,6 +63,31 @@ def gestures(points, min_conf=.5):
         span = abs(x(L_WRIST) - x(R_WRIST))
         if level and span > 3. * unit:
             found.add('arms_out')
+
+    # One arm straight out to the side at shoulder height, the other hanging down.
+    for side, shoulder, elbow, wrist, other_wrist in (
+            ('left', L_SHOULDER, L_ELBOW, L_WRIST, R_WRIST),
+            ('right', R_SHOULDER, R_ELBOW, R_WRIST, L_WRIST)):
+        if not ok(elbow, wrist, other_wrist):
+            continue
+        level = all(abs(y(i) - y(shoulder)) < .6 * unit for i in (elbow, wrist))
+        out = abs(x(wrist) - x(shoulder)) > 1. * unit
+        middle = (x(L_SHOULDER) + x(R_SHOULDER)) / 2
+        outward = (x(wrist) - x(shoulder)) * (x(shoulder) - middle) > 0     # away from the body
+        down = y(other_wrist) > shoulder_y + 1. * unit
+        if level and out and outward and down:
+            found.add(f'{side}_out')
+
+        # High five: elbow out at shoulder height, forearm pointing up, hand clear of
+        # the head (so scratching the head does not count), other arm down.
+        elbow_level = abs(y(elbow) - y(shoulder)) < .6 * unit
+        elbow_out = (x(elbow) - x(shoulder)) * (x(shoulder) - middle) > .2 * unit * abs(
+            x(shoulder) - middle)
+        forearm_up = y(wrist) < y(elbow) - .25 * unit
+        hand_out = (x(wrist) - x(shoulder)) * (x(shoulder) - middle) > .1 * unit * abs(
+            x(shoulder) - middle)
+        if elbow_level and elbow_out and forearm_up and hand_out and down:
+            found.add(f'{side}_high_five')
     return found
 
 

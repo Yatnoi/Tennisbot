@@ -7,6 +7,7 @@ prints distance, direction and the gestures recognised, with how long each has
 been held. The first frame of each new gesture is saved, with the skeleton drawn,
 to ~/tennisbot_logs/gestures/.
 """
+import json
 import os
 import threading
 import time
@@ -39,6 +40,8 @@ class GestureProbe(Node):
         self.save_dir = os.path.expanduser(self.declare_parameter(
             'save_dir', '~/tennisbot_logs/gestures').value)
         os.makedirs(self.save_dir, exist_ok=True)
+        # Every skeleton seen, one JSON line per check, for retuning the rules later.
+        self.record = open(os.path.join(self.save_dir, 'keypoints.jsonl'), 'a')
 
         self.detector = PersonDetector(self.model, self.threads)
         self.bridge = CvBridge()
@@ -83,6 +86,13 @@ class GestureProbe(Node):
             bearing = bearing_deg(box, bgr.shape[1], self.focal_px)
             names = ', '.join(sorted(found)) or '-'
             parts.append(f'#{i} {dist:4.1f} m {bearing:+4.0f} deg score {box.score:.2f}: {names}')
+        self.record.write(json.dumps({
+            't': round(time.time(), 2), 'width': bgr.shape[1],
+            'people': [{'box': [round(v, 1) for v in (b.x, b.y, b.width, b.height)],
+                        'score': round(b.score, 3),
+                        'points': [[round(float(v), 2) for v in row] for row in p]}
+                       for b, p in people]}) + '\n')
+        self.record.flush()
         new = seen - set(self.held_since)
         self.held_since = {g: self.held_since.get(g, now) for g in seen}
         held = ' '.join(f'{g}={now - t:.1f}s' for g, t in sorted(self.held_since.items()))
