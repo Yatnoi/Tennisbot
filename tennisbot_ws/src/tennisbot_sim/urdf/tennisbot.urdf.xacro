@@ -1,0 +1,255 @@
+<?xml version="1.0"?>
+<!--
+  TennisBot for Gazebo (Harmonic). Simple shapes for physics; CAD meshes can be
+  swapped into the <visual> parts later (see meshes/README.md).
+
+  Frames: base_link sits on the floor under the wheel axle centre, x forward,
+  y left, z up (as on the real robot: base_node uses odom -> base_link).
+
+  Values marked MEASURED come from the robot; PLACEHOLDER values are guesses to
+  replace with numbers from the SolidWorks model.
+-->
+<robot name="tennisbot" xmlns:xacro="http://www.ros.org/wiki/xacro">
+
+  <!-- MEASURED -->
+  <xacro:property name="total_mass" value="0.987"/>
+  <xacro:property name="wheel_radius" value="0.040"/>
+  <xacro:property name="track" value="0.135"/>           <!-- wheel centre to wheel centre -->
+  <xacro:property name="mouth_x" value="0.060"/>         <!-- mouth opening ahead of the axle -->
+  <xacro:property name="mouth_width" value="0.080"/>
+  <xacro:property name="camera_x" value="0.060"/>
+  <xacro:property name="camera_z" value="0.100"/>
+  <!-- Camera tilt: the horizon sits 108 px above the image centre (horizon_y_px 432
+       of 1080) at 1420 px focal length, so the lens points atan(108/1420) down. -->
+  <xacro:property name="camera_pitch" value="0.076"/>
+  <xacro:property name="camera_hfov" value="1.1806"/>    <!-- 2 atan(960 / 1420) -->
+
+  <!-- PLACEHOLDER: take these from the CAD -->
+  <xacro:property name="wheel_width" value="0.020"/>
+  <xacro:property name="wheel_mass" value="0.060"/>
+  <xacro:property name="body_back_x" value="-0.100"/>    <!-- rear face of the body -->
+  <xacro:property name="body_top_z" value="0.085"/>
+  <xacro:property name="body_bottom_z" value="0.005"/>
+  <xacro:property name="chamber_back_x" value="-0.030"/> <!-- back wall of the ball chamber -->
+  <xacro:property name="chamber_top_z" value="0.075"/>
+  <xacro:property name="caster_x" value="-0.085"/>       <!-- rear skid/ball caster -->
+  <xacro:property name="caster_radius" value="0.010"/>
+  <xacro:property name="caster_mass" value="0.007"/>
+  <xacro:property name="body_com_x" value="-0.040"/>     <!-- body centre of mass -->
+  <xacro:property name="body_com_z" value="0.040"/>
+  <xacro:property name="arm_pivot_z" value="0.080"/>     <!-- arm hinge, at the top of the mouth -->
+  <xacro:property name="arm_length" value="0.070"/>
+  <xacro:property name="arm_mass" value="0.010"/>
+
+  <!-- Derived -->
+  <xacro:property name="body_width" value="${track - wheel_width - 0.005}"/>
+  <xacro:property name="wall" value="${(body_width - mouth_width) / 2}"/>
+  <xacro:property name="body_mass" value="${total_mass - 2 * wheel_mass - caster_mass - arm_mass}"/>
+  <xacro:property name="body_length" value="${mouth_x - body_back_x}"/>
+  <xacro:property name="body_mid_x" value="${(mouth_x + body_back_x) / 2}"/>
+
+  <xacro:macro name="box_inertia" params="m x y z">
+    <inertia ixx="${m * (y*y + z*z) / 12}" iyy="${m * (x*x + z*z) / 12}" izz="${m * (x*x + y*y) / 12}"
+             ixy="0" ixz="0" iyz="0"/>
+  </xacro:macro>
+
+  <material name="body"><color rgba="0.15 0.15 0.17 1"/></material>
+  <material name="tyre"><color rgba="0.05 0.05 0.05 1"/></material>
+  <material name="arm"><color rgba="0.9 0.4 0.1 1"/></material>
+
+  <link name="base_link"/>
+
+  <!-- Body: two side walls and a roof around an open-fronted, open-bottomed ball
+       chamber, with the electronics block behind it. -->
+  <link name="body">
+    <inertial>
+      <origin xyz="${body_com_x} 0 ${body_com_z}"/>
+      <mass value="${body_mass}"/>
+      <xacro:box_inertia m="${body_mass}" x="${body_length}" y="${body_width}" z="${body_top_z}"/>
+    </inertial>
+    <xacro:macro name="slab" params="name x0 x1 y0 y1 z0 z1">
+      <visual name="${name}">
+        <origin xyz="${(x0+x1)/2} ${(y0+y1)/2} ${(z0+z1)/2}"/>
+        <geometry><box size="${x1-x0} ${y1-y0} ${z1-z0}"/></geometry>
+        <material name="body"/>
+      </visual>
+      <collision name="${name}">
+        <origin xyz="${(x0+x1)/2} ${(y0+y1)/2} ${(z0+z1)/2}"/>
+        <geometry><box size="${x1-x0} ${y1-y0} ${z1-z0}"/></geometry>
+      </collision>
+    </xacro:macro>
+    <xacro:slab name="left_wall" x0="${body_back_x}" x1="${mouth_x}"
+                y0="${mouth_width/2}" y1="${body_width/2}" z0="${body_bottom_z}" z1="${body_top_z}"/>
+    <xacro:slab name="right_wall" x0="${body_back_x}" x1="${mouth_x}"
+                y0="${-body_width/2}" y1="${-mouth_width/2}" z0="${body_bottom_z}" z1="${body_top_z}"/>
+    <xacro:slab name="roof" x0="${body_back_x}" x1="${mouth_x}"
+                y0="${-mouth_width/2}" y1="${mouth_width/2}" z0="${chamber_top_z}" z1="${body_top_z}"/>
+    <xacro:slab name="electronics" x0="${body_back_x}" x1="${chamber_back_x}"
+                y0="${-mouth_width/2}" y1="${mouth_width/2}" z0="${body_bottom_z}" z1="${chamber_top_z}"/>
+  </link>
+  <joint name="body_joint" type="fixed">
+    <parent link="base_link"/>
+    <child link="body"/>
+  </joint>
+
+  <xacro:macro name="wheel" params="side y">
+    <link name="${side}_wheel">
+      <inertial>
+        <mass value="${wheel_mass}"/>
+        <inertia ixx="${wheel_mass * (3*wheel_radius*wheel_radius + wheel_width*wheel_width) / 12}"
+                 iyy="${wheel_mass * wheel_radius * wheel_radius / 2}"
+                 izz="${wheel_mass * (3*wheel_radius*wheel_radius + wheel_width*wheel_width) / 12}"
+                 ixy="0" ixz="0" iyz="0"/>
+      </inertial>
+      <visual>
+        <origin rpy="${pi/2} 0 0"/>
+        <geometry><cylinder radius="${wheel_radius}" length="${wheel_width}"/></geometry>
+        <material name="tyre"/>
+      </visual>
+      <collision>
+        <origin rpy="${pi/2} 0 0"/>
+        <geometry><cylinder radius="${wheel_radius}" length="${wheel_width}"/></geometry>
+      </collision>
+    </link>
+    <joint name="${side}_wheel_joint" type="continuous">
+      <parent link="base_link"/>
+      <child link="${side}_wheel"/>
+      <origin xyz="0 ${y} ${wheel_radius}"/>
+      <axis xyz="0 1 0"/>
+    </joint>
+    <gazebo reference="${side}_wheel">
+      <mu1>1.0</mu1>
+      <mu2>1.0</mu2>
+    </gazebo>
+  </xacro:macro>
+  <xacro:wheel side="left" y="${track/2}"/>
+  <xacro:wheel side="right" y="${-track/2}"/>
+
+  <!-- Rear support: a frictionless sphere stands in for the caster or skid. -->
+  <link name="caster">
+    <inertial>
+      <mass value="${caster_mass}"/>
+      <inertia ixx="1e-6" iyy="1e-6" izz="1e-6" ixy="0" ixz="0" iyz="0"/>
+    </inertial>
+    <visual><geometry><sphere radius="${caster_radius}"/></geometry><material name="tyre"/></visual>
+    <collision><geometry><sphere radius="${caster_radius}"/></geometry></collision>
+  </link>
+  <joint name="caster_joint" type="fixed">
+    <parent link="base_link"/>
+    <child link="caster"/>
+    <origin xyz="${caster_x} 0 ${caster_radius}"/>
+  </joint>
+  <gazebo reference="caster">
+    <mu1>0.0</mu1>
+    <mu2>0.0</mu2>
+  </gazebo>
+
+  <!-- Arm: a flap hinged at the top of the mouth. 0 rad hangs straight down and
+       closes the mouth; positive angles swing it forward and up (open). -->
+  <link name="arm">
+    <inertial>
+      <origin xyz="0 0 ${-arm_length/2}"/>
+      <mass value="${arm_mass}"/>
+      <xacro:box_inertia m="${arm_mass}" x="0.003" y="${mouth_width - 0.005}" z="${arm_length}"/>
+    </inertial>
+    <visual>
+      <origin xyz="0 0 ${-arm_length/2}"/>
+      <geometry><box size="0.003 ${mouth_width - 0.005} ${arm_length}"/></geometry>
+      <material name="arm"/>
+    </visual>
+    <collision>
+      <origin xyz="0 0 ${-arm_length/2}"/>
+      <geometry><box size="0.003 ${mouth_width - 0.005} ${arm_length}"/></geometry>
+    </collision>
+  </link>
+  <joint name="arm_joint" type="revolute">
+    <parent link="base_link"/>
+    <child link="arm"/>
+    <origin xyz="${mouth_x + 0.003} 0 ${arm_pivot_z}"/>
+    <axis xyz="0 -1 0"/>
+    <limit lower="-0.1" upper="1.6" effort="0.2" velocity="6.0"/>
+    <dynamics damping="0.001"/>
+  </joint>
+
+  <!-- Camera and IMU -->
+  <link name="camera_link">
+    <visual>
+      <origin xyz="-0.01 0 0"/>
+      <geometry><box size="0.02 0.025 0.02"/></geometry>
+      <material name="tyre"/>
+    </visual>
+  </link>
+  <joint name="camera_joint" type="fixed">
+    <parent link="base_link"/>
+    <child link="camera_link"/>
+    <origin xyz="${camera_x} 0 ${camera_z}" rpy="0 ${camera_pitch} 0"/>
+  </joint>
+  <link name="imu_link"/>
+  <joint name="imu_joint" type="fixed">
+    <parent link="base_link"/>
+    <child link="imu_link"/>
+    <origin xyz="-0.04 0 0.05"/>
+  </joint>
+
+  <gazebo reference="camera_link">
+    <sensor name="camera" type="camera">
+      <update_rate>10</update_rate>
+      <topic>camera/image_raw</topic>
+      <gz_frame_id>camera_link</gz_frame_id>
+      <camera>
+        <horizontal_fov>${camera_hfov}</horizontal_fov>
+        <image><width>1920</width><height>1080</height><format>R8G8B8</format></image>
+        <clip><near>0.02</near><far>60</far></clip>
+        <noise><type>gaussian</type><mean>0</mean><stddev>0.007</stddev></noise>
+      </camera>
+    </sensor>
+  </gazebo>
+
+  <gazebo reference="imu_link">
+    <sensor name="imu" type="imu">
+      <update_rate>100</update_rate>
+      <topic>imu/data</topic>
+      <gz_frame_id>base_link</gz_frame_id>
+      <imu>
+        <angular_velocity>
+          <z><noise type="gaussian"><mean>0</mean><stddev>0.002</stddev></noise></z>
+        </angular_velocity>
+      </imu>
+    </sensor>
+  </gazebo>
+
+  <!-- Gazebo plugins: wheels, joint readings, arm. -->
+  <gazebo>
+    <!-- Acceleration limits match base.yaml rpm_ramp (80 RPM/s at the wheel). -->
+    <plugin filename="gz-sim-diff-drive-system" name="gz::sim::systems::DiffDrive">
+      <left_joint>left_wheel_joint</left_joint>
+      <right_joint>right_wheel_joint</right_joint>
+      <wheel_separation>${track}</wheel_separation>
+      <wheel_radius>${wheel_radius}</wheel_radius>
+      <max_linear_acceleration>0.34</max_linear_acceleration>
+      <min_linear_acceleration>-0.34</min_linear_acceleration>
+      <max_angular_acceleration>5.0</max_angular_acceleration>
+      <min_angular_acceleration>-5.0</min_angular_acceleration>
+      <max_linear_velocity>0.84</max_linear_velocity>
+      <topic>/cmd_vel</topic>
+      <odom_topic>/odom</odom_topic>
+      <tf_topic>/tf</tf_topic>
+      <frame_id>odom</frame_id>
+      <child_frame_id>base_link</child_frame_id>
+      <odom_publish_frequency>30</odom_publish_frequency>
+    </plugin>
+    <plugin filename="gz-sim-joint-state-publisher-system"
+            name="gz::sim::systems::JointStatePublisher">
+      <topic>/joint_states</topic>
+    </plugin>
+    <plugin filename="gz-sim-joint-position-controller-system"
+            name="gz::sim::systems::JointPositionController">
+      <joint_name>arm_joint</joint_name>
+      <topic>/arm/cmd</topic>
+      <use_velocity_commands>true</use_velocity_commands>
+      <p_gain>8</p_gain>
+      <cmd_max>6</cmd_max>
+      <cmd_min>-6</cmd_min>
+    </plugin>
+  </gazebo>
+</robot>
