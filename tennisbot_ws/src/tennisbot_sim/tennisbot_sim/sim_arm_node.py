@@ -15,8 +15,8 @@ class SimArmNode(Node):
     def __init__(self):
         super().__init__('arm_node')
         # Arm angle in radians: 0 hangs straight down (closed); positive swings it up.
-        # PLACEHOLDER: set open_rad from the CAD so the open arm clears a ball.
-        self.open_rad = self.declare_parameter('open_rad', 1.4).value
+        # 90 deg up from closed: the SG90's travel between 1110 us (closed) and 610 us (open).
+        self.open_rad = self.declare_parameter('open_rad', 1.571).value
         self.closed_rad = self.declare_parameter('closed_rad', 0.0).value
         latched = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL)
         self.state_pub = self.create_publisher(Bool, '/arm/closed', latched)
