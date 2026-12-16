@@ -138,3 +138,15 @@ def test_set_zero_packet(bus):
     assert node.log[-1] == Command.SET_ZERO
     with pytest.raises(ValueError):
         drive.left.set_zero(0, 10.0)
+
+
+def test_higher_cap_on_firmware_v4_2(bus):
+    drive = make(bus, voltage_cap=5.4)          # 45% of a 12 V supply: accepted
+    drive.bring_up()
+    for node in bus.nodes.values():
+        assert node.cap_mv == 5400
+
+
+def test_cap_above_45_percent_of_supply_is_refused(bus):
+    with pytest.raises(MotorError):
+        make(bus, voltage_cap=5.5).bring_up()

@@ -54,7 +54,8 @@ class FakeController:
             return
         elif command == Command.CONFIG:
             bus, cap = struct.unpack('<HH', data[1:])
-            if not (8000 <= bus <= 16800 and 100 <= cap <= 3000 and cap <= bus / 4):
+            # Firmware V4.2 rule: cap up to 6 V and at most 45% of the supply.
+            if not (8000 <= bus <= 16800 and 100 <= cap <= 6000 and cap * 20 <= bus * 9):
                 return self.latch(Fault.BAD_COMMAND)
             if bus != self.bus_mv:
                 self.calibrated = False

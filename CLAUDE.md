@@ -90,7 +90,9 @@ Still unknown or unchecked:
 
 ## Status (2026-12-16, end of day): handover to the desktop instance
 
-- **Power:** the robot is moving to a bench power supply instead of the 4S battery for development.
+- **Power:** the robot is moving to a bench power supply instead of the 4S battery for development. Set it to exactly 12.0 V (matches `bus_voltage`, so recorded motor voltages are true) with about a 3 A limit. On the battery, `bus_voltage` 12 understates a 14.8–16.8 V pack, so the motors got 25–40% more than commanded; set it to the pack's voltage before going back.
+- **Firmware V4.2 written (not flashed yet):** motor voltage ceiling 6.0 V (was 3.0 V) and at most 45% of the supply (was 25%). At 117 RPM/V, 3 V tops out at about 1.3 m/s; 5.4 V and up reach the 467 RPM limit (about 1.96 m/s). The owner wants 1.5–2 m/s. After flashing, raise `voltage_cap` in steps (for example 4.5, then 5.4 on the 12 V supply) using `speed_sweep` (wheels lifted first, then floor), and measure a motor's phase-to-phase resistance to confirm the estimated 7 ohm.
+- **Runtime estimate** (4S 3500 mAh, about 40 Wh usable): about 9–12 W while working (the Pi is 6–7 W of that), so 3–3.5 h of non-stop driving or 4–5 h of play. The owner is designing a BMS (next-revision item 3).
 - **Retrieval at higher speed:** caught the ball at 2x and 3x the original speeds. At 3x (approach 0.36, blind 0.20, back-off 0.30 m/s, turn max 2.0 rad/s) the retrieval part took 10 s, and the motors peaked at 1.53 V of 3.0 V. The 3x values were passed as launch overrides only; they are **not saved in `retrieve.yaml` yet** (ask the owner before committing them). Search is slow, but path planning will replace it.
 - **Arm:** `closed_hold_s` 0. The ball stayed in on the last 3 runs.
 - **Start cue: a high five** (see Vision). Next: right-hand and false-trigger tests, crop-and-enlarge for far players, publish the cue (and the player's floor position) from the detector, then the loop: cue → search a cone in front → retrieve → return to the player who gave the cue. The owner wants the gesturing player as the return target, which filters out people on other courts and on the benches.

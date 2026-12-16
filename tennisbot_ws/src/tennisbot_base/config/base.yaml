@@ -11,7 +11,9 @@ base_node:
 
     # Sent to the firmware at start-up.
     bus_voltage: 12.0
-    voltage_cap: 3.0      # firmware allows at most 3.0 V
+    voltage_cap: 3.0      # motor voltage ceiling. Firmware V4.2 allows up to 6.0 V and 45% of
+                          # bus_voltage (5.4 V on a 12 V supply); V4.1 and older stop at 3.0 V.
+                          # ~117 RPM per volt with no load, so this sets the top speed.
     kp: 0.5               # motor speed loop P (was 0.08: too weak, wheels overshot ~50%)
     ki: 0.5
     max_rpm: 200          # 200 RPM = 0.84 m/s. Firmware allows up to 467.

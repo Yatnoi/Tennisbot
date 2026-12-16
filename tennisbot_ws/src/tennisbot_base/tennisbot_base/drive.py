@@ -16,7 +16,7 @@ class DriveConfig:
     left_sign: int = 1         # +1 if positive RPM drives that wheel forward
     right_sign: int = -1
     bus_voltage: float = 12.0
-    voltage_cap: float = 3.0   # firmware ceiling is 3.0 V and bus_voltage / 4
+    voltage_cap: float = 3.0   # firmware V4.2 ceiling: 6.0 V and 45% of bus_voltage (V4.1: 3.0 V)
     kp: float = 0.08
     ki: float = 0.5
     max_rpm: int = 200         # firmware faults on any command above this
