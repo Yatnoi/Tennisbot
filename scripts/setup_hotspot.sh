@@ -47,13 +47,16 @@ DEBIAN_FRONTEND=noninteractive apt-get install -y network-manager
 echo 'network: {config: disabled}' > /etc/cloud/cloud.cfg.d/99-disable-network-config.cfg
 
 # Hotspot profile. Priority -10, so the home Wi-Fi (priority 0) wins whenever it is
-# in range; the hotspot is the fallback. Created before the switch-over, so it is
+# in range; the hotspot is the fallback. WPA2-only (rsn/ccmp, no PMF): the Pi 4's
+# Wi-Fi chip turns phones away with "wrong password" when the hotspot offers the
+# default WPA/WPA2 mix (seen 2026-12-16). Created before the switch-over, so it is
 # there to fall back on if the home Wi-Fi does not come back.
 nmcli connection delete "$CON" 2>/dev/null || true
 nmcli connection add type wifi ifname wlan0 con-name "$CON" ssid "$SSID" \
     autoconnect yes connection.autoconnect-priority -10 \
     802-11-wireless.mode ap 802-11-wireless.band bg 802-11-wireless.channel 6 \
     wifi-sec.key-mgmt wpa-psk wifi-sec.psk "$PASS" \
+    wifi-sec.proto rsn wifi-sec.pairwise ccmp wifi-sec.group ccmp wifi-sec.pmf disable \
     ipv4.method shared ipv6.method ignore
 unset PASS PASS2
 
