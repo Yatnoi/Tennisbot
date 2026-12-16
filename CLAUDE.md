@@ -32,6 +32,10 @@ A ball-boy robot. It finds tennis balls, collects one at a time and pushes each 
 - Expect backtracking. The roadmap is not fixed.
 - The repo is public, so don't put secrets or personal details in it.
 
+## Next hardware revision
+
+The running list of hardware improvements is in `docs/next_revision.md`. Add to it whenever the owner names one.
+
 ## Roadmap
 
 1. ✅ Cleanup and refactor: one `tennisbot_base` package (motors, odometry, arm servo, `motor_cli`), vision reformatted, style check added.
