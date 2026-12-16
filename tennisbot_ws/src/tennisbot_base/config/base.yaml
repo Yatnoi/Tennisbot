@@ -27,10 +27,10 @@ base_node:
     # Measure with the wheels lifted: `motor_cli calibrate` prints the values to paste here.
     # direction 0 = nothing stored, calibrate by sweep. Re-measure if a motor, magnet or
     # encoder is moved or swapped. Earlier good zeros: left ~233-236 deg, right ~279 deg.
-    left_direction: 0
-    left_zero_deg: 0.0
-    right_direction: 0
-    right_zero_deg: 0.0
+    left_direction: -1        # measured 2026-12-16 after flashing V4.1:
+    left_zero_deg: 247.0      #   250.4 / 246.2 / 244.1 (pole pairs 11.6-11.8: check for drag)
+    right_direction: -1
+    right_zero_deg: 278.0     #   277.6 / 278.3
 
     # Geometry.
     wheel_radius_m: 0.040
