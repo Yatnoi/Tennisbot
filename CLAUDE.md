@@ -78,6 +78,10 @@ Still unknown or unchecked:
 
 ## Status (2026-12-16)
 
+- **Turns:** 45.0°, 89.0° and 179.7° after raising the slowest turn speed to 0.8 rad/s (a wheel stalled at about 6 RPM). Peak motor voltage 1.4 V of the 3.0 V cap.
+- **Retrieval works repeatedly:** three captures (1.3–1.6 m, up to 21° off, one after a search), about 24 s each. Arm tuning: `push_past_m` 0.055 and `closed_hold_s` 3 s; the arm used to land on the ball and spring back up. The owner wants `back_off_m` kept at 0.35.
+- **Motor faults recover by themselves** in about 2 s using the stored zeros. Watchdog trips still happen when many nodes start at once (CPU load). Fix: CPU priority for `base_node`, which needs a one-time `sudo` limits entry from the owner.
+- **Next:** harder retrievals (a ball directly to the right, 2–3 m away, several balls), hardware PWM for the arm, a launch file, the vision tests.
 - **Firmware V4.1 flashed (2026-12-16):** both boards run `firmware/TennisBot_V4_1`. Stored zeros in `base.yaml` (left −1/247.0°, right −1/278.0°) make start-up and fault recovery instant, with no sweep. Re-measure with `motor_cli calibrate`, wheels lifted, if a motor, magnet or encoder is moved or swapped. The left motor now calibrates at 11.6–11.8 pole pairs (it used to be 11.1–11.2): check that wheel for drag.
 
 ## Status (2026-12-15)
