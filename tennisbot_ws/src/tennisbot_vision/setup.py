@@ -26,6 +26,7 @@ setup(
     entry_points={
         'console_scripts': [
             'ball_detector_node = tennisbot_vision.ball_detector_node:main',
+            'gesture_probe = tennisbot_vision.gesture_probe:main',
         ],
     },
 )
