@@ -76,6 +76,10 @@ Still unknown or unchecked:
 - `focal_px` = 1420, measured with a ball at 1.00 m (95 px).
 - `base.yaml` has `bus_voltage: 12.0`, but the battery is 4S (14.8–16.8 V). Check how the firmware uses it before changing it.
 
+## Status (2026-12-16)
+
+- **Firmware V4.1 flashed (2026-12-16):** both boards run `firmware/TennisBot_V4_1`. Stored zeros in `base.yaml` (left −1/247.0°, right −1/278.0°) make start-up and fault recovery instant, with no sweep. Re-measure with `motor_cli calibrate`, wheels lifted, if a motor, magnet or encoder is moved or swapped. The left motor now calibrates at 11.6–11.8 pole pairs (it used to be 11.1–11.2): check that wheel for drag.
+
 ## Status (2026-12-15)
 
 - **First real retrieval worked:** a ball 1 m ahead was caught on the first try in 17 s. The ball went under the camera at 0.16 m and the rest was driven blind.
