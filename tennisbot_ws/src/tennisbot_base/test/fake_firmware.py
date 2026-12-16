@@ -15,6 +15,9 @@ class FakeController:
         self.settings = list(DEFAULTS)
         self.calibrated = False
         self.calibrations = 0
+        self.zero_sets = 0
+        self.supports_zero = True       # False = firmware older than V4.1
+        self.direction, self.zero_cd = 0, 0
         self.cal_reads_left = 0
         self.target = 0.0
         self.counts = 0
@@ -67,6 +70,16 @@ class FakeController:
                 self.state = State.CALIBRATING
                 self.cal_reads_left = 3
                 self.calibrations += 1
+        elif command == Command.SET_ZERO:
+            if not self.supports_zero or self.state not in (State.UNCALIBRATED, State.READY):
+                return
+            direction, zero_cd = struct.unpack('<bH', data[1:])
+            if direction not in (1, -1) or zero_cd >= 36000:
+                return self.latch(Fault.BAD_COMMAND)
+            self.direction, self.zero_cd = direction, zero_cd
+            self.calibrated = True
+            self.state = State.READY
+            self.zero_sets += 1
         elif command == Command.ARM:
             if self.state == State.READY:
                 self.state = State.ARMED
@@ -83,8 +96,8 @@ class FakeController:
         reply, self.reply = self.reply, None
         if reply == 'config':
             flags = 1 | (2 if self.calibrated else 0) | 8
-            return struct.pack('<BBBbHHHHHH', 0xA6, VERSION, flags, 1, self.bus_mv, self.cap_mv,
-                               0, 1100, self.kp, self.ki)
+            return struct.pack('<BBBbHHHHHH', 0xA6, VERSION, flags, self.direction or 1,
+                               self.bus_mv, self.cap_mv, self.zero_cd, 1100, self.kp, self.ki)
         if reply:
             return struct.pack('<BBBH', 0xA7, VERSION, reply, self.settings[reply]) + bytes(11)
         if self.state == State.CALIBRATING:

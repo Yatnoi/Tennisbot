@@ -64,8 +64,13 @@ def main():
             drive.stop()
             print('Both motors configured and calibrated.')
         elif args.action == 'calibrate':
-            drive.recalibrate()
+            left, right = drive.recalibrate()
             drive.stop()
+            print('\nTo use this calibration at every start-up (firmware V4.1), put these in '
+                  'base.yaml under base_node:')
+            for side, config in (('left', left), ('right', right)):
+                print(f'    {side}_direction: {config.direction}')
+                print(f'    {side}_zero_deg: {config.zero_deg:.2f}')
         elif args.action == 'drive':
             drive.bring_up()
             end = time.monotonic() + args.seconds

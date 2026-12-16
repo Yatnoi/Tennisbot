@@ -54,6 +54,7 @@ class Command(IntEnum):
     CLEAR_FAULT = 0x15
     READ_PARAM = 0x16
     SET_PARAM = 0x17
+    SET_ZERO = 0x18         # firmware V4.1: stored direction + electrical zero, no sweep
 
 
 # Firmware settings table: name -> (id, min, max). Values are integers.
@@ -208,6 +209,16 @@ class Motor:
 
     def calibrate(self):
         self._send(Command.CALIBRATE)
+
+    def set_zero(self, direction, zero_deg):
+        """Use a stored calibration (from CALIBRATE, read back with read_config).
+
+        Firmware V4.1 becomes READY without moving; older firmware ignores it.
+        """
+        if direction not in (1, -1):
+            raise ValueError(f'direction must be 1 or -1, got {direction}')
+        centi = round(zero_deg * 100) % 36000
+        self.bus.write(self.address, struct.pack('<BbH', Command.SET_ZERO, direction, centi))
 
     def clear_fault(self):
         self._send(Command.CLEAR_FAULT)

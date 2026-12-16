@@ -22,6 +22,16 @@ base_node:
     align_mv: 1500        # calibration field strength in mV (firmware default 1000, max 1500).
                           # Raise if calibration reports pole pairs well above 11.
 
+    # Stored calibration (needs firmware V4.1). With these set, start-up and fault recovery
+    # skip the calibration sweep, which is unreliable with the wheels on the ground.
+    # Measure with the wheels lifted: `motor_cli calibrate` prints the values to paste here.
+    # direction 0 = nothing stored, calibrate by sweep. Re-measure if a motor, magnet or
+    # encoder is moved or swapped. Earlier good zeros: left ~233-236 deg, right ~279 deg.
+    left_direction: 0
+    left_zero_deg: 0.0
+    right_direction: 0
+    right_zero_deg: 0.0
+
     # Geometry.
     wheel_radius_m: 0.040
     wheel_track_m: 0.135

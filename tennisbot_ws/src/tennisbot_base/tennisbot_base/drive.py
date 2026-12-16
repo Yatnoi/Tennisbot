@@ -24,6 +24,12 @@ class DriveConfig:
     align_mv: int = 1500       # calibration field strength; firmware default 1000, max 1500
     vq_ramp_mv_s: int = 3000   # how fast the speed loop may change motor voltage, mV/s
     filter_ms: int = 30        # speed measurement filter (firmware default)
+    # Stored calibration (firmware V4.1). direction 0 = none stored: calibrate by sweep.
+    # Measure with `motor_cli calibrate` (wheels lifted) and paste the printed values.
+    left_direction: int = 0
+    left_zero_deg: float = 0.0
+    right_direction: int = 0
+    right_zero_deg: float = 0.0
 
     @classmethod
     def from_dict(cls, values):
@@ -126,14 +132,38 @@ class DualDrive:
         self.stop()
         for motor in self.motors:
             self._prepare(motor)
-        for motor in self.motors:
-            self._calibrate_one(motor)
+        return [self._calibrate_one(motor) for motor in self.motors]
 
     def _calibrate(self):
-        """Calibrate one motor at a time, as the original bench tool did."""
+        """Make each uncalibrated motor READY: stored zero if there is one, else a sweep."""
         for motor in self.motors:
-            if motor.status().state == State.UNCALIBRATED:
+            if motor.status().state != State.UNCALIBRATED:
+                continue
+            if not self._use_stored_zero(motor):
                 self._calibrate_one(motor)
+
+    def _use_stored_zero(self, motor):
+        """Send the stored direction and zero. Return False if none is stored or the
+        firmware ignored it (older than V4.1), so the caller falls back to a sweep."""
+        side = 'left' if motor is self.left else 'right'
+        direction = getattr(self.config, f'{side}_direction')
+        zero = getattr(self.config, f'{side}_zero_deg')
+        name = f'0x{motor.address:02x}'
+        if direction not in (1, -1):
+            return False
+        motor.set_zero(direction, zero)
+        for _ in range(40):         # initFOC takes a moment; allow about 2 s
+            time.sleep(0.05)
+            telemetry = motor.status()
+            if telemetry.state == State.READY:
+                self.log(f'{name}: using stored calibration (direction {direction:+d}, '
+                         f'zero {zero:.1f} deg)')
+                return True
+            if telemetry.state == State.FAULT:
+                raise MotorError(f'{name}: stored calibration rejected: {telemetry}')
+        self.log(f'{name}: firmware ignored the stored calibration (older than V4.1?); '
+                 'calibrating by sweep')
+        return False
 
     def _calibrate_one(self, motor):
         name = f'0x{motor.address:02x}'
@@ -158,4 +188,5 @@ class DualDrive:
                              f'expected 11): {telemetry}')
         config = motor.read_config()
         self.log(f'{name}: calibrated, measured {config.pole_pairs:.2f} pole pairs (expected 11), '
-                 f'electrical zero {config.zero_deg:.1f} deg')
+                 f'electrical zero {config.zero_deg:.1f} deg, direction {config.direction:+d}')
+        return config

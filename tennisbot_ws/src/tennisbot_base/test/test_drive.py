@@ -92,3 +92,49 @@ def test_stop_reaches_both(bus):
     drive.command(50, 50)
     drive.stop()
     assert all(n.state == State.READY and n.log[-1] == Command.STOP for n in bus.nodes.values())
+
+
+STORED = dict(left_direction=1, left_zero_deg=235.9, right_direction=-1, right_zero_deg=279.3)
+
+
+def test_stored_zero_skips_the_sweep(bus):
+    drive = make(bus, **STORED)
+    drive.bring_up()
+    for node, (direction, zero_cd) in zip(bus.nodes.values(), ((1, 23590), (-1, 27930))):
+        assert node.state == State.ARMED
+        assert node.calibrations == 0
+        assert node.zero_sets == 1
+        assert (node.direction, node.zero_cd) == (direction, zero_cd)
+
+
+def test_stored_zero_recovers_from_a_fault_without_a_sweep(bus):
+    drive = make(bus, **STORED)
+    drive.bring_up()
+    bus.nodes[0x11].latch(Fault.WATCHDOG)
+    drive.bring_up()
+    assert bus.nodes[0x11].state == State.ARMED
+    assert bus.nodes[0x11].calibrations == 0
+    assert bus.nodes[0x11].zero_sets == 2
+
+
+def test_old_firmware_falls_back_to_the_sweep(bus):
+    for node in bus.nodes.values():
+        node.supports_zero = False
+    drive = make(bus, **STORED)
+    drive.bring_up()
+    assert all(n.state == State.ARMED and n.calibrations == 1 for n in bus.nodes.values())
+
+
+def test_no_stored_zero_means_sweep(bus):
+    drive = make(bus)
+    drive.bring_up()
+    assert all(n.calibrations == 1 and n.zero_sets == 0 for n in bus.nodes.values())
+
+
+def test_set_zero_packet(bus):
+    drive = make(bus)
+    drive.left.set_zero(-1, 279.3)
+    node = bus.nodes[0x10]
+    assert node.log[-1] == Command.SET_ZERO
+    with pytest.raises(ValueError):
+        drive.left.set_zero(0, 10.0)
