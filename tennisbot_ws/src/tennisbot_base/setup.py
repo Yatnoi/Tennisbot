@@ -25,6 +25,7 @@ setup(
             'motor_cli = tennisbot_base.cli:main',
             'move = tennisbot_base.move:main',
             'record = tennisbot_base.record:main',
+            'speed_sweep = tennisbot_base.speed_sweep:main',
         ],
     },
 )
