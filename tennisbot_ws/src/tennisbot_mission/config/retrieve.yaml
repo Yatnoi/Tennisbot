@@ -24,7 +24,7 @@ retrieve_node:
     approach_speed_m_s: 0.12
     approach_min_m_s: 0.05
     blind_speed_m_s: 0.08
-    push_past_m: 0.05         # drive the mouth this far past the ball centre (ball radius 33.5 mm)
+    push_past_m: 0.055        # drive the mouth this far past the ball centre (ball radius 33.5 mm)
 
     # Capture and check.
     arm_wait_s: 0.8

@@ -57,4 +57,5 @@ arm_node:
     closed_pulse_us: 1110 # at the bottom; longer pulses push the arm into a stall
     hold_closed: false    # true keeps pulsing while closed, but GPIO11 only has software PWM,
                           # whose timing wobble makes the servo jitter (seen 2026-12-15)
+    closed_hold_s: 3.0    # after closing, keep holding this long so the ball cannot lift the arm
     travel_s: 0.3         # time for each smooth open/close move (0.15 is about the SG90 top speed)
