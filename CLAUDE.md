@@ -29,6 +29,7 @@ A ball-boy robot. It finds tennis balls, collects one at a time and pushes each 
 - Keep steps small, with one commit each, and push to GitHub (`Yatnoi/Tennisbot`, public). Commits use the Yatnoi GitHub noreply identity.
 - The owner is new to git, so explain git steps plainly.
 - Ask about the hardware rather than assume.
+- **Accept drift.** Heading and odometry drift are expected (wheel slip, surfaces) and fine over a few metres. Plan around visual re-acquisition and short blind stretches rather than chasing heading precision. The gyro is a nice-to-have.
 - Expect backtracking. The roadmap is not fixed.
 - The repo is public, so don't put secrets or personal details in it.
 
