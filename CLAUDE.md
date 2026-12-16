@@ -95,7 +95,7 @@ Still unknown or unchecked:
   - **Ball against the net:** approach perpendicular to the net from a staging point about 0.5 m out, with a smaller push past the ball. The net line comes from a known start pose at the post. Needs the start-orientation convention from the owner: facing into the court, or along the net?
   - **Delivery:** push and brake (the ball rolls on to the player) versus drop and reverse, and the release distance. Not decided yet.
 - **Simulation:** started, see the Simulation section. The owner sets up the Windows PC next, then exports numbers from SolidWorks (or a URDF via the SolidWorks to URDF Exporter add-in) to replace the `PLACEHOLDER` values in the model.
-- **Pending one-time sudo tasks for the owner:**
+- **Pending one-time sudo tasks for the owner,** all in `scripts/setup_pi_extras.sh` (run with sudo, then reboot). After it runs, `servo.py` still needs switching to sysfs hardware PWM (with `hold_closed` back to true), and `base_node` needs to raise its own priority:
   - hardware PWM overlay for the arm,
   - CPU priority (nice) for `base_node`,
   - a 60 s hotspot fallback service, so the hotspot doesn't start at home before the home Wi-Fi is found.
