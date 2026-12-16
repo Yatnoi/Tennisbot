@@ -21,6 +21,7 @@ A ball-boy robot. It finds tennis balls, collects one at a time and pushes each 
 - **Collector:** a chamber with an arm the robot closes, which holds one ball. The ball rolls along with the robot. To deliver, the robot pushes the ball toward the player hard enough to reach their racquet, but not so far that it gets in the way of collecting the rest.
 - **Arm servo:** SG90, signal on Pi physical pin 12 (GPIO18) since 2026-12-16; software PWM until the hardware PWM overlay is enabled. Tuned 2026-12-15: open 610 µs (45° up), closed 1110 µs (bottom); a shorter pulse raises the arm. If nothing drives the signal pin, it floats and the servo jitters.
 - **IMU:** MPU6500 at `0x68` on I2C bus 1, mounted flat with Z up. Gyro Z zero offset is about -1.04 deg/s, with noise about 0.1 deg/s.
+- **Networking:** hostname `Ballboy`. Wi-Fi was netplan + systemd-networkd. `scripts/setup_hotspot.sh` (written 2026-12-16; the owner runs it with sudo) switches to NetworkManager: home Wi-Fi first, and a `TennisBot` hotspot (robot at 10.42.0.1) whenever home Wi-Fi is out of range.
 - **Known quirks:** the robot curved left on straight commands, now corrected by gyro heading hold. The left motor has failed calibration before, so `align_mv` was raised to 1500 (possibly the low battery was to blame).
 
 ## How the owner likes to work
