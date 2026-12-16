@@ -18,7 +18,7 @@ class ArmNode(Node):
     def __init__(self):
         super().__init__('arm_node')
         defaults = dict(
-            gpio=11,                 # BCM number; physical pin 23
+            gpio=18,                 # BCM number; physical pin 12
             open_pulse_us=610,       # arm 45 deg up (tuned 2026-12-15)
             closed_pulse_us=1110,    # arm at the bottom; longer pulses push it into a stall
             hold_closed=False,       # True jitters on software PWM (GPIO11)

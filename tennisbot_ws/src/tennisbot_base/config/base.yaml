@@ -41,7 +41,7 @@ base_node:
 
 arm_node:
   ros__parameters:
-    gpio: 11              # BCM number. Physical pin 23 = GPIO11.
+    gpio: 18              # BCM number. Physical pin 12 = GPIO18 (hardware PWM capable; moved from GPIO11 on 2026-12-16).
     # Servo pulse widths, tuned 2026-12-15. Shorter pulse = arm higher; about 11 us per degree.
     open_pulse_us: 610    # 45 deg up from the bottom
     closed_pulse_us: 1110 # at the bottom; longer pulses push the arm into a stall
