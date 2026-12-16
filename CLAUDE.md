@@ -85,6 +85,21 @@ Still unknown or unchecked:
 - `focal_px` = 1420, measured with a ball at 1.00 m (95 px).
 - `base.yaml` has `bus_voltage: 12.0`, but the battery is 4S (14.8–16.8 V). Check how the firmware uses it before changing it.
 
+## Status (2026-12-16, end of day): handover to the desktop instance
+
+- **Power:** the robot is moving to a bench power supply instead of the 4S battery for development.
+- **Retrieval at higher speed:** caught the ball at 2x and 3x the original speeds. At 3x (approach 0.36, blind 0.20, back-off 0.30 m/s, turn max 2.0 rad/s) the retrieval part took 10 s, and the motors peaked at 1.53 V of 3.0 V. The 3x values were passed as launch overrides only; they are **not saved in `retrieve.yaml` yet** (ask the owner before committing them). Search is slow, but path planning will replace it.
+- **Arm:** `closed_hold_s` 0. The ball stayed in on the last 3 runs.
+- **Start cue: a high five** (see Vision). Next: right-hand and false-trigger tests, crop-and-enlarge for far players, publish the cue (and the player's floor position) from the detector, then the loop: cue → search a cone in front → retrieve → return to the player who gave the cue. The owner wants the gesturing player as the return target, which filters out people on other courts and on the benches.
+- **Open design questions:**
+  - **Ball against the net:** approach perpendicular to the net from a staging point about 0.5 m out, with a smaller push past the ball. The net line comes from a known start pose at the post. Needs the start-orientation convention from the owner: facing into the court, or along the net?
+  - **Delivery:** push and brake (the ball rolls on to the player) versus drop and reverse, and the release distance. Not decided yet.
+- **Simulation:** started, see the Simulation section. The owner sets up the Windows PC next, then exports numbers from SolidWorks (or a URDF via the SolidWorks to URDF Exporter add-in) to replace the `PLACEHOLDER` values in the model.
+- **Pending one-time sudo tasks for the owner:**
+  - hardware PWM overlay for the arm,
+  - CPU priority (nice) for `base_node`,
+  - a 60 s hotspot fallback service, so the hotspot doesn't start at home before the home Wi-Fi is found.
+
 ## Status (2026-12-16)
 
 - **Turns:** 45.0°, 89.0° and 179.7° after raising the slowest turn speed to 0.8 rad/s (a wheel stalled at about 6 RPM). Peak motor voltage 1.4 V of the 3.0 V cap.
