@@ -20,12 +20,20 @@ wsl --install -d Ubuntu-24.04
 ```
 
 Restart when asked, then open "Ubuntu 24.04" from the Start menu and choose a
-username and password. Check that graphics work: keep the NVIDIA driver up to date
-on Windows (do not install one inside Ubuntu), then in Ubuntu:
+username and password. Keep the NVIDIA driver up to date on Windows (do not install
+one inside Ubuntu).
+
+Point OpenGL at the NVIDIA GPU. Without this, Mesa falls back to `llvmpipe`, which
+renders on the CPU: Gazebo then used about 10 cores and the camera managed one
+frame every few seconds. Forcing D3D12 alone picked the laptop's integrated AMD
+GPU, hence the adapter name. In Ubuntu:
 
 ```bash
+echo "export GALLIUM_DRIVER=d3d12" >> ~/.bashrc
+echo "export MESA_D3D12_DEFAULT_ADAPTER_NAME=NVIDIA" >> ~/.bashrc
+source ~/.bashrc
 sudo apt update && sudo apt install -y mesa-utils
-glxinfo -B | grep -i "renderer"     # should name the NVIDIA GPU (via D3D12)
+glxinfo -B | grep -i "renderer"     # should say D3D12 (NVIDIA GeForce ...)
 ```
 
 ### ROS 2 Jazzy and Gazebo
@@ -58,8 +66,14 @@ git clone https://github.com/Yatnoi/Tennisbot.git ~/TennisBot
 cd ~/TennisBot/tennisbot_ws
 colcon build --symlink-install --packages-select tennisbot_sim tennisbot_vision tennisbot_mission tennisbot_base
 echo "source ~/TennisBot/tennisbot_ws/install/setup.bash" >> ~/.bashrc
+# Let 1080p camera frames (about 6 MB each) through ROS 2 shared memory:
+echo "export FASTRTPS_DEFAULT_PROFILES_FILE=~/TennisBot/tennisbot_ws/src/tennisbot_sim/config/fastdds_sim.xml" >> ~/.bashrc
 source ~/.bashrc
 ```
+
+The Fast DDS profile matters: with the default 0.5 MB shared-memory segment the
+frames fell back to UDP, and only about 1 in 100 reached ROS. Every terminal that
+runs a ROS node needs it, which `~/.bashrc` takes care of.
 
 `git pull` then `colcon build` again picks up later changes.
 
@@ -105,9 +119,12 @@ y = 0, its neighbours at y = +/-14.63 m.
 ## 4. The robot model and the SolidWorks CAD
 
 `urdf/tennisbot.urdf.xacro` describes the robot with simple shapes, which keep the
-physics fast and stable. Measured values (wheels, track, camera, mouth, 0.987 kg)
-are in place; values marked `PLACEHOLDER` (body size, caster, arm hinge, mass
-split) should come from the CAD. Two things to export from SolidWorks:
+physics fast and stable. Measured values (wheels, track, camera, mouth, 0.987 kg,
+the 120 x 192 mm body and the caster 40 mm from the rear) are in place; values
+marked `ESTIMATE` were read off CAD screenshots and photos (rear corner radius,
+chamber length, the U-shaped arm and its pivot), so confirm them from the CAD.
+Values marked `PLACEHOLDER` (body height and ground clearance, wheel width,
+caster size, mass split) should come from the CAD. Two things to export from SolidWorks:
 
 1. **Numbers** (Tools > Evaluate > Mass Properties, with materials assigned):
    total mass and centre of mass relative to the midpoint between the wheel
