@@ -22,7 +22,7 @@ class ArmNode(Node):
             open_pulse_us=610,       # arm 45 deg up (tuned 2026-12-15)
             closed_pulse_us=1110,    # arm at the bottom; longer pulses push it into a stall
             hold_closed=False,       # True jitters on software PWM (GPIO11)
-            travel_s=0.6,
+            travel_s=0.3,
         )
         self.p = declare_all(self, defaults)
         self.servo = Servo(self.p['gpio'])
