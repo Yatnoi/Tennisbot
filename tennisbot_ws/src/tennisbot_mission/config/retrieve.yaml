@@ -18,9 +18,9 @@ retrieve_node:
     lost_after_s: 1.0         # rides out short vision dropouts (CPU spikes)
 
     # Speeds: start slow, raise once runs are repeatable.
-    search_turn_rad_s: 0.5
-    turn_max_rad_s: 0.8
-    turn_min_rad_s: 0.35
+    search_turn_rad_s: 0.8
+    turn_max_rad_s: 1.0
+    turn_min_rad_s: 0.8       # slower risks a wheel stalling (about 8 RPM and below)
     approach_speed_m_s: 0.12
     approach_min_m_s: 0.05
     blind_speed_m_s: 0.08

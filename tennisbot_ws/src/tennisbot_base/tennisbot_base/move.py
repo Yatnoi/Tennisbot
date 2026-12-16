@@ -53,7 +53,9 @@ class Move(Node):
             self.done = True
         else:
             # Slow down near the goal, but keep enough speed to actually move.
-            gain, floor = (2.0, 0.05) if self.kind == 'forward' else (2.0, 0.4)
+            # Turn floor 0.8 rad/s = about 13 wheel RPM: below about 8 RPM a wheel can stall
+            # against floor friction (STALL fault at 6 RPM, 2026-12-16).
+            gain, floor = (2.0, 0.05) if self.kind == 'forward' else (2.0, 0.8)
             value = math.copysign(max(floor, min(self.speed, gain * abs(remaining))), remaining)
             if self.kind == 'forward':
                 command.linear.x = value

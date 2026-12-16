@@ -33,9 +33,9 @@ class Settings:
     lost_after_s: float = 1.        # no sighting for this long = ball out of view
 
     # Speeds.
-    search_turn_rad_s: float = .5
-    turn_max_rad_s: float = .8
-    turn_min_rad_s: float = .35     # below this the wheels may not turn at all
+    search_turn_rad_s: float = .8
+    turn_max_rad_s: float = 1.
+    turn_min_rad_s: float = .8      # below about 0.5 rad/s (8 wheel RPM) a wheel can stall
     turn_gain: float = 2.           # rad/s per rad of bearing error
     align_tolerance_deg: float = 5.
     realign_deg: float = 25.        # stop and turn on the spot if the ball gets this far off
