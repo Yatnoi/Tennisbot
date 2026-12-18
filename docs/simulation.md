@@ -51,13 +51,19 @@ sudo apt install -y ros-jazzy-desktop ros-jazzy-ros-gz ros-jazzy-xacro \
     ros-jazzy-cv-bridge ros-jazzy-vision-msgs python3-colcon-common-extensions python3-opencv
 echo "source /opt/ros/jazzy/setup.bash" >> ~/.bashrc
 # Keep the simulation from talking to the real robot on the same Wi-Fi:
-echo "export ROS_DOMAIN_ID=42" >> ~/.bashrc
+echo "export ROS_DOMAIN_ID=7" >> ~/.bashrc
 source ~/.bashrc
 gz sim shapes.sdf       # a test world should open; close it when it does
 ```
 
-`ROS_DOMAIN_ID` matters: without it, a simulation on the home network could send
-`/cmd_vel` to the real robot. The robot uses the default domain (0).
+`ROS_DOMAIN_ID` matters: a simulation on the same channel as the robot, on the same
+network, could send `/cmd_vel` to the real robot. **The robot uses domain 42** (set in
+the Pi's `~/.bashrc`), so the PC must use anything else; 7 here. If the PC was set up
+with 42 (an earlier version of this guide said so), change it:
+
+```bash
+sed -i 's/^export ROS_DOMAIN_ID=42$/export ROS_DOMAIN_ID=7/' ~/.bashrc && source ~/.bashrc
+```
 
 ### The code
 
