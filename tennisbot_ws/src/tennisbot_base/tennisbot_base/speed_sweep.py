@@ -120,6 +120,8 @@ def main():
                         help='wheel speeds to try, RPM (467 = motor rating)')
     parser.add_argument('--hold', type=float, default=2.0, help='seconds at speed per step')
     parser.add_argument('--room', type=float, default=2.0, help='floor: metres of space ahead')
+    parser.add_argument('--cap', type=float, default=3.0,
+                        help='voltage_cap base_node runs with, V (for the note only)')
     args = parser.parse_args()
     rpms = [float(r) for r in args.rpms.split(',')]
 
@@ -139,18 +141,18 @@ def main():
             right = sum(abs(s[2]) for s in samples) / len(samples)
             volts = [max(abs(s[3]), abs(s[4])) for s in samples]
             mean_v, peak_v = sum(volts) / len(volts), max(volts)
-            capped = peak_v >= 2.9
+            capped = peak_v >= .97 * args.cap
             note = 'steady' if settled else 'did not reach the target'
             if not args.lifted:
                 note += f', {dist:.2f} m'
             if capped:
-                note += ', AT THE VOLTAGE CAP'
+                note += ', touched the voltage cap'
             print(f'{rpm:7.0f} {(left + right) / 2 * RPM_TO_M_S:5.2f}  {left:6.0f} {right:6.0f} '
                   f'{mean_v:7.2f} {peak_v:7.2f}  {note}', flush=True)
             rows.append([rpm, round(left, 1), round(right, 1), round(mean_v, 3),
                          round(peak_v, 3), settled, round(dist, 2)])
-            if not settled or capped:
-                print('Stopping: the motors are out of voltage (or could not keep up).')
+            if not settled:
+                print('Stopping: the wheels could not reach this speed (out of voltage?).')
                 break
     except KeyboardInterrupt:
         pass
