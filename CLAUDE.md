@@ -93,7 +93,8 @@ Still unknown or unchecked:
 - **Retrieval at about 4x** (approach 0.50, blind 0.25, back-off 0.40 m/s, turn max 2.5 rad/s, search turn 0.8 rad/s): caught in 11.9 s from 0.8 m, 31 deg off. Peak 0.5 m/s, motors at 1.8 V of 3.0 V. Launch overrides only, not saved in `retrieve.yaml`.
 - **Search at 1.6 rad/s failed twice:** the vision pipeline was down to about 2 frames/s (normally 10), because the Pi was overloaded (load about 4, VS Code's C/C++ extension `cpptools` indexing a firmware `.ino` used a whole core, CPU at 74 C). At 2 frames/s a 1.6 rad/s turn moves about 45 deg per frame. Keep the search turn at 0.8 rad/s, and keep heavy editor extensions off the Pi during runs.
 - **Ground check rejected a real ball:** the floor-wall line in the image sloped (lower on the left), suggesting the robot or camera is tilted or rolled since the horizon was measured; distance estimates also jumped (5.3 m, then 2.2 m, for a ball about 1.4–2 m away). Worked around with `horizon_tolerance_px` 90 (launch override). Ask the owner whether the camera or robot moved; otherwise re-measure the horizon and roll.
-- Firmware V4.2: unknown whether it has been flashed yet (the status read can't tell V4.1 from V4.2).
+- Firmware V4.2 is flashed (confirmed: `base_node` armed with `voltage_cap` 5.4). Lifted sweep up to 350 RPM (1.43 m/s at about 2.5 V) was steady.
+- **Pi cleaned up (2026-12-18):** removed the VS Code C/C++ extensions (`cpptools` kept using a whole core and starved vision; firmware is edited and flashed from the PC), the ChatGPT/Codex extensions, old VS Code servers, caches and pre-repo test scripts; disk use went from 16 GB to under 10 GB. Don't reinstall C/C++ tooling on the Pi. `scripts/debloat_pi.sh` (sudo, owner runs it) clears apt/log space and disables ModemManager, fwupd, lttng, udisks2 and automatic upgrades.
 
 ## Status (2026-12-16, end of day): handover to the desktop instance
 
