@@ -43,7 +43,7 @@ The running list of hardware improvements is in `docs/next_revision.md`. Add to 
 1. ✅ Cleanup and refactor: one `tennisbot_base` package (motors, odometry, arm servo, `motor_cli`), vision reformatted, style check added.
 2. 🔄 Structured movement working on the real robot.
 3. 🔄 **Retrieval (current):** the control loop after the approach, once the ball has left the camera's view.
-4. Main loop and return loop (still vague).
+4. 🔄 Main loop and return loop: running in the simulation (see Status 2026-12-25); not yet on the real robot.
 5. Player cue. Left blank on purpose for now; keep it pluggable.
 
 ## Vision (decided 2026-12-15)
@@ -88,6 +88,28 @@ Still unknown or unchecked:
 - `focal_px` = 1420, measured with a ball at 1.00 m (95 px).
 - `base.yaml` has `bus_voltage: 12.0`, but the battery is 4S (14.8–16.8 V). Check how the firmware uses it before changing it.
 
+## Status (2026-12-25): the full ball-boy loop runs in the simulation
+
+- **The loop** (`tennisbot_mission/mission.py`, tested in `test/test_mission.py`): wait at a net post facing the player → signal (`ros2 run tennisbot_mission fetch signal --player X Y` for now; the high-five cue plugs in later) → sweep only our half of the court (about 86° from a post) and count the balls → retrieve the nearest → push it to the player → repeat until the count is 0 → park beside the nearer net post on odometry → wait. Gazebo: a full round worked (3 of 3 balls, parked 5.7 cm from the start spot, waiting); a second signal started a second sweep correctly (it also counts earlier delivered balls lying on our half) but was stopped early.
+- **Owner's decisions (2026-12-25):**
+  - Only balls from the sweep count; a delivered ball that rolls away is the player's to pick up.
+  - No check that a pushed ball reaches the player, and no pause after a push (`stop_s` and `settle_s` are 0).
+  - Release no more than about 0.5 m past the service line (`deliver.release_line_x_m: 6.5` in the sim's odom frame).
+  - The player position is the typed spot, not found by camera, until the cue works.
+  - Parking: odometry for now. If real drift proves bad, ArUco/AprilTag cards on both net posts (different codes, low on the post, about 10–15 cm square) to fine-tune parking; needs the camera calibration.
+- **Retrieval changes:** when the ball is lost it always drives blind to the remembered spot (no new search); it slows to `blind_speed` by `blind_range` (at 1.5 m/s the ball bounced out); far blind driving is capped at 0.5 m/s; a ball from the sweep must be seen again from beyond 1.5 m before it is driven to (stops false catches on ghost sightings); the after-capture miss check is 0.6 m wide.
+- **Sim fixes:** cylinder wheel collisions touched the ground at their inner edges, so the robot turned about 15% more than odometry counted, which scattered the ball map; now spheres (odometry matches to about 1 mm). The player's shirt is red (yellow was detected as a ball). The ball past the service line is left out for now. `max_linear_velocity` is 1.6 in the sim; mission speeds of 1.5 m/s are sim-only: the saved base.yaml caps the real robot at 0.84 m/s (about 2 m/s only with the V4.2 launch overrides).
+- **ROS domain:** until 2026-12-25 the PC sim ran on domain 42, the robot's domain (the guide had it wrong; fixed upstream 2026-12-18). It moves to 7.
+- **Open:** the sim's court numbers (`mission.court_*`, `mission.other_post_y_m: 12.0`) describe the court from the start spot and will differ on a real court. Gazebo balls barely slow down, so delivered balls roll far along the baseline. Once, a return turn went quiet for about 26 s and a cancel did not show in the log; not seen again.
+
+## Status (2026-12-24): one-ball fetch in the simulation
+
+- The owner's plan: one ball first (collect it, keep it in the chamber, push it to the player), then chain several balls along an optimised path, then the full loop. Manual trigger from the terminal for now; the gesture cue comes last.
+- **Delivery chosen: push and brake** (`tennisbot_mission/delivery.py`, tested in `test/test_delivery.py`): face the player, carry with the arm closed, open the arm `release_m` (1.5 m) short at `push_speed_m_s` (0.4), keep driving `release_s` while the arm swings up, then stop; the wheel ramp (about 0.34 m/s²) means the ball rolls out on its own. Backs up first if it starts too close.
+- `retrieve_node` now also offers `/deliver/start` and `/fetch/start` (retrieve, then deliver) and listens on `/player/point` (PointStamped, odom frame, latched). That topic is where the start cue will plug in. Manual trigger: `ros2 run tennisbot_mission fetch --player X Y`.
+- **Sim world:** a player at world (12.4, -1.0) behind the centre court's near baseline, the assumed cue giver (odom (12.0, 5.0) with the default spawn). Bystanders for edge cases: opponent, coach by the centre court, players on both side courts, a walker behind the baselines, four people seated on the benches. Simple shapes; not yet checked against YOLO.
+- Not yet run in Gazebo: the first fetch run is next. Watch whether the ball leaves the chamber cleanly and how far it rolls.
+
 ## Status (2026-12-18)
 
 - **Retrieval at about 4x** (approach 0.50, blind 0.25, back-off 0.40 m/s, turn max 2.5 rad/s, search turn 0.8 rad/s): caught in 11.9 s from 0.8 m, 31 deg off. Peak 0.5 m/s, motors at 1.8 V of 3.0 V. Launch overrides only, not saved in `retrieve.yaml`.
@@ -110,7 +132,7 @@ Still unknown or unchecked:
 - **Start cue: a high five** (see Vision). Next: right-hand and false-trigger tests, crop-and-enlarge for far players, publish the cue (and the player's floor position) from the detector, then the loop: cue → search a cone in front → retrieve → return to the player who gave the cue. The owner wants the gesturing player as the return target, which filters out people on other courts and on the benches.
 - **Open design questions:**
   - **Ball against the net:** approach perpendicular to the net from a staging point about 0.5 m out, with a smaller push past the ball. The net line comes from a known start pose at the post. Needs the start-orientation convention from the owner: facing into the court, or along the net?
-  - **Delivery:** push and brake (the ball rolls on to the player) versus drop and reverse, and the release distance. Not decided yet.
+  - **Delivery:** push and brake, chosen 2026-12-24 (see the status above). The release distance and push speed are still to tune.
 - **Simulation:** started, see the Simulation section. The owner sets up the Windows PC next, then exports numbers from SolidWorks (or a URDF via the SolidWorks to URDF Exporter add-in) to replace the `PLACEHOLDER` values in the model.
 - **Pending one-time sudo tasks for the owner,** all in `scripts/setup_pi_extras.sh` (run with sudo, then reboot). After it runs, `servo.py` still needs switching to sysfs hardware PWM (with `hold_closed` back to true), and `base_node` needs to raise its own priority:
   - hardware PWM overlay for the arm,
