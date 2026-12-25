@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Write worlds/three_courts.sdf: three tennis courts side by side, with nets and benches.
+"""Write worlds/three_courts.sdf: three tennis courts side by side, with nets, benches,
+balls, the player and other people.
 
     python3 tools/make_courts.py
 
@@ -7,6 +8,7 @@ World frame: the centre court's net runs along y at x = 0; x runs along the cour
 (toward either baseline), y across it, z up. The centre court is at y = 0 and its
 neighbours at y = +/- COURT_PITCH. Dimensions are ITF regulation sizes.
 """
+import math
 import os
 
 # Court (ITF)
@@ -32,8 +34,32 @@ BALLS = [   # (x, y) on the centre court; edit to set up a test
     (2.0, -3.0),
     (4.5, 1.0),
     (0.2, -2.0),        # against the net
-    (8.0, -4.5),
+    # (8.0, -4.5),      # past the service line: left out for now (2026-12-25)
 ]
+
+# The player who gave the start cue: just behind the centre court's near baseline
+# (x = +11.885), on the robot's side of the net, facing the net. With the default
+# spawn (0.4, -6.0, facing +x) this is odom (12.0, 5.0): `fetch --player 12.0 5.0`.
+PLAYER = (12.4, -1.0)
+
+PI = math.pi
+PEOPLE = [  # (name, x, y, facing yaw, 'stand' or 'sit'): everyone else, to test against
+    ('opponent', -12.4, 1.5, 0., 'stand'),          # centre court, far side of the net
+    ('coach', 6.0, -6.9, PI / 2, 'stand'),          # beside the centre court, robot's side
+    ('court0_near', 12.4, -15.5, PI, 'stand'),      # right-hand court, same end as our player
+    ('court0_far', -12.4, -13.8, 0., 'stand'),
+    ('court2_near', 12.0, 13.5, PI, 'stand'),       # left-hand court
+    ('court2_net', -5.0, 16.0, 0., 'stand'),
+    ('walker', 12.6, 7.3, PI, 'stand'),             # in the gap behind the baselines
+    ('bench0a_1', 1.1, -COURT_PITCH / 2, PI / 2, 'sit'),    # facing the centre court
+    ('bench0a_2', 2.1, -COURT_PITCH / 2, PI / 2, 'sit'),
+    ('bench0b_1', -1.6, -COURT_PITCH / 2, -PI / 2, 'sit'),  # facing the right-hand court
+    ('bench1a_1', 1.6, COURT_PITCH / 2, -PI / 2, 'sit'),    # facing the centre court
+]
+SKIN = '0.80 0.60 0.45'
+SHIRTS = ['0.85 0.15 0.15', '0.95 0.95 0.95', '0.15 0.25 0.70', '0.10 0.55 0.30',
+          '0.90 0.60 0.10', '0.35 0.35 0.35', '0.55 0.20 0.60']
+TROUSERS = '0.12 0.12 0.18'
 
 
 def box(name, x, y, z, sx, sy, sz, rgb, collide=False, alpha=1.):
@@ -123,6 +149,48 @@ def ball(i, x, y):
         </visual></link></model>'''
 
 
+def person(name, x, y, yaw, posture, shirt):
+    """A person from simple shapes, about 1.7 m tall, facing +x before `yaw` turns them.
+
+    A seated person's origin is their hip, so place it on a bench's centre line.
+    """
+    def part(n, shape, px, py, pz, rgb):
+        geometry = f'<geometry>{shape}</geometry>'
+        return (f'<visual name="{n}"><pose>{px:.3f} {py:.3f} {pz:.3f} 0 0 0</pose>{geometry}'
+                f'<material><ambient>{rgb} 1</ambient><diffuse>{rgb} 1</diffuse></material>'
+                f'</visual>')
+
+    def cube(sx, sy, sz):
+        return f'<box><size>{sx} {sy} {sz}</size></box>'
+
+    def cylinder(r, h):
+        return f'<cylinder><radius>{r}</radius><length>{h}</length></cylinder>'
+
+    if posture == 'stand':
+        parts = [part(f'leg{s}', cylinder(.07, .85), 0, s * .1, .425, TROUSERS) for s in (-1, 1)]
+        parts += [part('torso', cube(.24, .42, .62), 0, 0, 1.16, shirt)]
+        parts += [part(f'arm{s}', cylinder(.045, .62), 0, s * .26, 1.14, SKIN) for s in (-1, 1)]
+        parts += [part('head', '<sphere><radius>0.11</radius></sphere>', 0, 0, 1.6, SKIN)]
+        body = (.30, .55, 1.70, 0., .85)       # collision box: size x, y, z, centre x, z
+    else:
+        parts = [part(f'thigh{s}', cube(.45, .14, .14), .2, s * .1, .52, TROUSERS)
+                 for s in (-1, 1)]
+        parts += [part(f'shin{s}', cube(.12, .12, .5), .42, s * .1, .25, TROUSERS)
+                  for s in (-1, 1)]
+        parts += [part('torso', cube(.24, .42, .6), -.02, 0, .8, shirt)]
+        parts += [part(f'arm{s}', cube(.1, .09, .55), 0, s * .26, .8, SKIN) for s in (-1, 1)]
+        parts += [part('head', '<sphere><radius>0.11</radius></sphere>', -.02, 0, 1.24, SKIN)]
+        body = (.15, .35, .5, .42, .25)        # just the shins: the bench covers the rest
+    sx, sy, sz, cx, cz = body
+    return f'''
+    <model name="{name}"><static>true</static><pose>{x:.3f} {y:.3f} 0 0 0 {yaw:.4f}</pose>
+      <link name="l">
+        <collision name="c"><pose>{cx} 0 {cz} 0 0 0</pose>
+          <geometry>{cube(sx, sy, sz)}</geometry></collision>
+        {''.join(parts)}
+      </link></model>'''
+
+
 def world():
     extent_x = LENGTH / 2 + RUNBACK
     extent_y = COURT_PITCH + DOUBLES / 2 + SIDE_GAP
@@ -134,6 +202,11 @@ def world():
         parts.append(bench(f'bench{k}a', 1.6, y))
         parts.append(bench(f'bench{k}b', -1.6, y))
     parts += [ball(i, x, y) for i, (x, y) in enumerate(BALLS)]
+    # Red: a yellow shirt is the ball detector's colour, and the robot chased it.
+    # (A real player in yellow is a case the detector still has to handle.)
+    parts.append(person('player', *PLAYER, PI, 'stand', '0.80 0.12 0.12'))
+    parts += [person(f'person_{name}', x, y, yaw, posture, SHIRTS[i % len(SHIRTS)])
+              for i, (name, x, y, yaw, posture) in enumerate(PEOPLE)]
     return f'''<?xml version="1.0"?>
 <!-- Generated by tools/make_courts.py; edit that script, not this file. -->
 <sdf version="1.9">
