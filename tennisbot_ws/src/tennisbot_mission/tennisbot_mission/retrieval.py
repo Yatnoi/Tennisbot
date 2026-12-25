@@ -41,8 +41,10 @@ class Settings:
     realign_deg: float = 25.        # stop and turn on the spot if the ball gets this far off
     approach_speed_m_s: float = .12
     approach_min_m_s: float = .05
-    approach_gain: float = .8       # m/s per m of distance left
-    blind_speed_m_s: float = .08
+    decel_m_s2: float = .25         # plan to slow down at this rate (wheel ramp is about 0.34)
+    blind_speed_m_s: float = .08    # final stretch, once the ball is under the camera
+    blind_far_m_s: float = .5       # top speed driving blind to a far ball (its spot is rough)
+    ghost_check_m: float = 1.5      # a ball from the map not seen again beyond this = not there
     push_past_m: float = .05        # drive the mouth this far past the ball's centre
 
     # Capture and check.
@@ -50,8 +52,11 @@ class Settings:
     back_off_m: float = .35
     back_speed_m_s: float = .1
     look_s: float = 1.2
-    miss_radius_m: float = .3       # a ball seen this close to the target after capture = missed
-    match_radius_m: float = .3      # sightings this close to the target are the same ball
+    # A ball seen this close to the target after capture = missed. Wide, so a ball the
+    # robot nudged does not pass as caught.
+    miss_radius_m: float = .6
+    match_radius_m: float = .3      # sightings this close to the target are the same ball ...
+    match_frac: float = .15         # ... or within this fraction of the distance to it
     confirm_sightings: int = 2
     max_attempts: int = 3
     search_timeout_s: float = 30.
@@ -111,12 +116,27 @@ class Retriever:
         self.since = 0.             # time the current state started
         self.start_pose = None      # pose when the current state started
         self.missed = False
+        self.confirmed = True       # False: a target from the map, not yet seen again
 
     # ---- inputs -------------------------------------------------------------
-    def start(self, now):
+    def start(self, now, target=None):
+        """Search for the nearest ball, or, given a mapped floor point, go straight for it."""
         self.attempts = 0
         self.clear_target()
-        self.enter(SEARCH, now, None, 'started')
+        if target is None:
+            self.enter(SEARCH, now, None, 'started')
+        else:
+            self.retarget(now, None, target)
+
+    def retarget(self, now, pose, target):
+        """Go for this floor point (odom frame) instead, e.g. a mapped ball that is nearer."""
+        same = (self.target is not None and self.confirmed
+                and math.dist(self.target, target) <= self.s.match_radius_m)
+        self.target, self.sightings = tuple(target), self.s.confirm_sightings
+        self.last_seen, self.last_near = now, False     # give the camera a moment to find it
+        self.confirmed = same                           # else: until the camera sees it again
+        self.enter(ALIGN, now, pose,
+                   f'going for the ball at odom ({target[0]:.2f}, {target[1]:.2f})')
 
     def cancel(self, now):
         self.enter(IDLE, now, None, 'cancelled')
@@ -136,8 +156,11 @@ class Retriever:
                 self.target = point
                 self.seen(now, pose, ball)
             return
-        if self.state in (BLIND, CAPTURE, BACK_OFF, REOPEN):
+        if self.state in (CAPTURE, BACK_OFF, REOPEN):
             return      # committed; the camera cannot see the ball now anyway
+        if (self.state == BLIND
+                and math.dist(self.target, pose[:2]) - self.s.mouth_x_m <= self.s.blind_range_m):
+            return      # final stretch: committed, so a nudged ball cannot drag the target
         if self.target is None:
             if not points:
                 return
@@ -145,8 +168,10 @@ class Retriever:
             point, ball = min(points, key=lambda pb: math.dist(pb[0], pose[:2]))
             self.target, self.sightings = point, 1
         else:
-            near = [(p, b) for p, b in points
-                    if math.dist(p, self.target) <= self.s.match_radius_m]
+            # Size-based ranging is off by about 10% far out, so far targets match loosely.
+            radius = max(self.s.match_radius_m,
+                         self.s.match_frac * math.dist(self.target, pose[:2]))
+            near = [(p, b) for p, b in points if math.dist(p, self.target) <= radius]
             if not near:
                 return
             point, ball = min(near, key=lambda pb: math.dist(pb[0], self.target))
@@ -159,6 +184,7 @@ class Retriever:
 
     def seen(self, now, pose, ball):
         self.last_seen = now
+        self.confirmed = True
         bottom = ball[1] + ball[3] / 2
         mouth_range = math.dist(self.target, pose[:2]) - self.s.mouth_x_m
         self.last_near = (mouth_range <= self.s.blind_range_m
@@ -224,24 +250,39 @@ class Retriever:
             self.enter(ALIGN, now, pose, 'ball too far off to the side')
             return Command()
         remaining = math.dist(self.target, pose[:2]) - self.s.mouth_x_m
-        v = clamp(self.s.approach_gain * remaining, self.s.approach_min_m_s,
-                  self.s.approach_speed_m_s)
         w = clamp(self.s.turn_gain * bearing, -self.s.turn_max_rad_s, self.s.turn_max_rad_s)
-        return Command(v=v, w=w)
+        return Command(v=self.speed_for(remaining), w=w)
 
     def blind(self, now, pose):
+        """Drive to the remembered floor point on odometry and gyro, at any range."""
         x, y = from_odom(self.target, pose)
-        remaining = x - self.s.mouth_x_m + self.s.push_past_m
-        if remaining <= 0:
+        ahead = x - self.s.mouth_x_m
+        if ahead + self.s.push_past_m <= 0:
             self.attempts += 1
             self.enter(CAPTURE, now, pose, 'ball should be in the chamber; closing arm')
             return Command(arm='close')
+        if not self.lost(now) and not self.last_near:
+            # Seen again near the remembered point, and not yet close: back to the camera.
+            self.enter(APPROACH, now, pose, f'ball back in view, {self.describe(pose)}')
+            return Command()
+        bearing = math.atan2(y, x)
+        if ahead > self.s.blind_range_m and abs(bearing) > math.radians(self.s.realign_deg):
+            return Command(w=self.turn(bearing))        # far and well off to the side: turn first
         # Steer while the ball is still well ahead; straight (gyro heading hold) at the end.
         w = 0.
-        if x - self.s.mouth_x_m > .1:
-            w = clamp(self.s.turn_gain * math.atan2(y, x), -self.s.turn_max_rad_s,
-                      self.s.turn_max_rad_s)
-        return Command(v=self.s.blind_speed_m_s, w=w)
+        if ahead > .1:
+            w = clamp(self.s.turn_gain * bearing, -self.s.turn_max_rad_s, self.s.turn_max_rad_s)
+        v = self.s.blind_speed_m_s
+        if ahead > self.s.blind_range_m:
+            v = min(self.speed_for(ahead), self.s.blind_far_m_s)
+        return Command(v=v, w=w)
+
+    def speed_for(self, remaining):
+        """Fastest speed that can still slow to blind speed before the final stretch
+        (blind_range_m from the ball), so the ball rolls gently into the chamber."""
+        to_slow = max(remaining - self.s.blind_range_m, 0.)
+        v = math.sqrt(self.s.blind_speed_m_s ** 2 + 2 * self.s.decel_m_s2 * to_slow)
+        return clamp(v, self.s.approach_min_m_s, self.s.approach_speed_m_s)
 
     def look(self, now, pose):
         if now - self.since < self.s.look_s:
@@ -255,12 +296,22 @@ class Retriever:
         return Command(arm='open')
 
     def on_lost(self, now, pose):
+        if not self.confirmed:
+            # A ball from the map has to be seen again before it is worth driving to blind.
+            ahead = math.dist(self.target, pose[:2]) - self.s.mouth_x_m
+            if ahead <= self.s.ghost_check_m:
+                self.confirmed = True       # close: the net or the camera's angle can hide it
+            elif abs(self.bearing(pose)) <= math.radians(self.s.realign_deg):
+                return self.fail(now, f'no ball where the map had one, {self.describe(pose)}')
+            else:
+                self.last_seen = now        # still turning toward it
+                return Command()
+        # The ball does not move: keep its remembered floor point and drive there blind.
         if self.last_near:
-            self.enter(BLIND, now, pose,
-                       f'ball went under the camera; driving blind, {self.describe(pose)}')
+            why = 'ball went under the camera'
         else:
-            self.clear_target()
-            self.enter(SEARCH, now, pose, 'lost the ball; searching')
+            why = 'lost sight of the ball'
+        self.enter(BLIND, now, pose, f'{why}; driving blind, {self.describe(pose)}')
         return Command()
 
     # ---- helpers ------------------------------------------------------------

@@ -21,9 +21,12 @@ retrieve_node:
     search_turn_rad_s: 0.8
     turn_max_rad_s: 1.0
     turn_min_rad_s: 0.8       # slower risks a wheel stalling (about 8 RPM and below)
-    approach_speed_m_s: 0.12
+    # 1.5 m/s set 2026-12-25 for the simulation. The real robot is capped lower by
+    # max_rpm in base.yaml (200 RPM = 0.84 m/s).
+    approach_speed_m_s: 1.5
     approach_min_m_s: 0.05
-    blind_speed_m_s: 0.08
+    decel_m_s2: 0.25          # slow down at this rate before the ball (wheel ramp about 0.34)
+    blind_speed_m_s: 0.08     # final stretch under the camera
     push_past_m: 0.055        # drive the mouth this far past the ball centre (ball radius 33.5 mm)
 
     # Capture and check.
@@ -32,3 +35,45 @@ retrieve_node:
     look_s: 1.2
     max_attempts: 3
     search_timeout_s: 30.0
+    miss_radius_m: 0.6        # after capture, a ball this close to the target = missed
+    match_frac: 0.15          # far sightings match the target within 15% of the distance
+    blind_far_m_s: 0.5        # top speed driving blind to a far ball (its spot is rough)
+
+    # Collect them all: scan and count the balls, fetch the nearest, return it, repeat
+    # until the count is 0, then park beside the nearer net post.
+    mission:
+      scan_turn_rad_s: 0.8
+      scan_deg: 380.0         # a full turn, only if signalled while on the court
+      # Our half of the court, from the start spot beside the net post (x into the court,
+      # y to the left). The sweep covers just this: about 90 deg from a post.
+      court_x_min_m: -0.4     # the net
+      court_x_max_m: 11.5     # the baseline
+      court_y_min_m: 0.5      # the near sideline
+      court_y_max_m: 11.5     # the far sideline
+      sweep_trim_deg: 20.0    # the camera sees 34 deg either side: stop this far inside
+      merge_m: 0.4            # sightings this close (or 15% of range) are the same ball
+      merge_frac: 0.15
+      confirm_sightings: 2
+      player_clear_m: 3.0     # balls this close to the player are theirs: not counted
+      settle_s: 0.0           # after a push: go straight on (only swept balls count)
+      switch_margin_m: 0.5    # take a counted ball this much nearer than the target first
+      max_balls: 0            # 0: all of them
+      max_failures: 2         # give up on a ball (count - 1) after this many failures
+      other_post_y_m: 12.0    # the start spot's twin by the other net post, to the left
+      home_speed_m_s: 1.0
+      home_tolerance_m: 0.2
+
+    # Delivery: push and brake. Carry the ball to the player with the arm closed, open the
+    # arm release_m short of them at push speed, then stop; the ball rolls on.
+    deliver:
+      carry_speed_m_s: 1.5    # slows to push speed in time (decel_m_s2 above)
+      push_speed_m_s: 1.0     # the ball leaves at about this speed: raise it if it falls short
+      push_run_m: 1.5         # long enough to reach push speed (1.0^2 / (2 x 0.34) = 1.5 m)
+      release_m: 1.5          # mouth to player when the arm opens, if the line is further
+      release_line_x_m: 6.5   # come to rest by here (odom x: metres into the court from the
+                              # start, 0.4 m from the net): about 0.5 m past the service line
+      release_s: 0.4          # keep driving while the arm swings up
+      stop_s: 0.0             # after the push: no wait; it brakes while heading on
+      back_speed_m_s: 0.15
+      realign_deg: 25.0
+      carry_timeout_s: 120.0

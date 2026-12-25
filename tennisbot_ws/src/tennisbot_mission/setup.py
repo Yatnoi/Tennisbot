@@ -15,12 +15,13 @@ setup(
     zip_safe=True,
     maintainer='Yatnoi',
     maintainer_email='145746735+Yatnoi@users.noreply.github.com',
-    description='TennisBot mission: ball retrieval, and later the main loop.',
+    description='TennisBot mission: ball retrieval and delivery, and later the main loop.',
     license='All rights reserved',
     extras_require={'test': ['pytest']},
     entry_points={
         'console_scripts': [
             'retrieve_node = tennisbot_mission.retrieve_node:main',
+            'fetch = tennisbot_mission.fetch:main',
         ],
     },
 )
