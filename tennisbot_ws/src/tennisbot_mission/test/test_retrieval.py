@@ -2,7 +2,7 @@
 import math
 import unittest
 
-from tennisbot_mission.retrieval import (DONE, FAILED, Retriever, Settings, from_odom,
+from tennisbot_mission.retrieval import (DONE, FAILED, Retriever, Settings, ball_box, from_odom,
                                          to_base, wrap)
 
 MOUTH_HALF_WIDTH = .04      # 80 mm mouth (measured)
@@ -65,15 +65,16 @@ class Sim:
         forward = bx - s.camera_x_m
         if forward <= .01:
             return []
-        x_px = s.image_width / 2 - f * by / forward
         dist = math.hypot(forward, by)
         if self.dropout_m and self.dropout_m[0] < dist < self.dropout_m[1]:
             return []
-        d_px = f * s.ball_diameter_m / dist
-        y_px = s.image_height / 2 + f * (s.camera_height_m - s.ball_diameter_m / 2) / forward
-        visible = (d_px >= 6 and d_px / 2 < x_px < s.image_width - d_px / 2
-                   and y_px + d_px / 2 < s.image_height - 1)
-        return [(x_px, y_px, d_px, d_px)] if visible else []
+        box = ball_box(bx, by, s, f)
+        if box is None:
+            return []
+        x_px, y_px, w_px, h_px = box
+        visible = (h_px >= 6 and w_px / 2 < x_px < s.image_width - w_px / 2
+                   and y_px + h_px / 2 < s.image_height - 1)
+        return [box] if visible else []
 
 
 def run(sim, retriever, limit_s=90.):

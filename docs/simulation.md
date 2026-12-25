@@ -104,9 +104,19 @@ Gazebo's clock (each in its own terminal, from `~/TennisBot/tennisbot_ws`):
 ros2 run tennisbot_vision ball_detector_node --ros-args \
     --params-file src/tennisbot_vision/config/vision.yaml -p use_sim_time:=true
 ros2 run tennisbot_mission retrieve_node --ros-args \
-    --params-file src/tennisbot_mission/config/retrieve.yaml -p use_sim_time:=true
+    --params-file src/tennisbot_mission/config/retrieve.yaml \
+    --params-file src/tennisbot_mission/config/retrieve_sim.yaml -p use_sim_time:=true
 ros2 service call /retrieve/start std_srvs/srv/Trigger
 ```
+
+`retrieve_sim.yaml` holds the sim's fast settings (2 m/s, braking planned at 1.0 m/s²,
+a 0.15 m final crawl). The model's wheels ramp at 1.26 m/s², the same as `base_node`
+with `rpm_ramp: 300`. `retrieve.yaml` alone keeps the real robot's slow speeds.
+
+Random balls: `python3 tools/make_courts.py --random 5` (from `src/tennisbot_sim`)
+puts 5 balls anywhere on our half and prints a seed; `--seed N` repeats a layout and no
+options goes back to the fixed list. Then `colcon build --packages-select tennisbot_sim`
+and restart Gazebo.
 
 ### The ball-boy loop
 
@@ -138,8 +148,11 @@ On the signal the robot:
 
 Everything is plain Python (`retrieval.py`, `delivery.py`, `mission.py`) with tests;
 tune it with the values in `retrieve.yaml` (restart `retrieve_node` to pick them up).
-Speeds (1.5 m/s) are sim-only: the saved `base.yaml` caps the real robot at 0.84 m/s
+Speeds (2 m/s) are sim-only: the saved `base.yaml` caps the real robot at 0.84 m/s
 (`max_rpm: 200`).
+Known limit: two balls nearly in line from the post (within about 2 deg) and within
+about 15% of each other's distance look like one ball in the sweep, so only one is
+counted. Distance comes from the ball's size, which can't tell them apart from there.
 Gazebo balls roll with almost no resistance, so delivered balls roll far past the
 player. The court is described from the start spot (`mission.court_*`,
 `mission.other_post_y_m`); those numbers fit the sim and will differ on a real court.

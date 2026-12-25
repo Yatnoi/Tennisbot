@@ -2,14 +2,20 @@
 """Write worlds/three_courts.sdf: three tennis courts side by side, with nets, benches,
 balls, the player and other people.
 
-    python3 tools/make_courts.py
+    python3 tools/make_courts.py                      # the BALLS list below
+    python3 tools/make_courts.py --random 5           # 5 balls anywhere on our half
+    python3 tools/make_courts.py --random 5 --seed 42 # the same 5 again
+
+Rebuild (colcon build --packages-select tennisbot_sim) and restart Gazebo afterwards.
 
 World frame: the centre court's net runs along y at x = 0; x runs along the court
 (toward either baseline), y across it, z up. The centre court is at y = 0 and its
 neighbours at y = +/- COURT_PITCH. Dimensions are ITF regulation sizes.
 """
+import argparse
 import math
 import os
+import random
 
 # Court (ITF)
 LENGTH = 23.77          # baseline to baseline
@@ -41,6 +47,23 @@ BALLS = [   # (x, y) on the centre court; edit to set up a test
 # (x = +11.885), on the robot's side of the net, facing the net. With the default
 # spawn (0.4, -6.0, facing +x) this is odom (12.0, 5.0): `fetch --player 12.0 5.0`.
 PLAYER = (12.4, -1.0)
+SPAWN = (0.4, -6.0)     # the robot's start spot (launch default), beside the net post
+
+
+def random_balls(n, seed=None):
+    """n balls anywhere on the robot's half of the centre court (inside the lines), kept
+    clear of the player (balls near them are theirs), the robot's start spot and each
+    other. The same seed gives the same layout."""
+    rng = random.Random(seed)
+    half_w = DOUBLES / 2 - .1
+    balls = []
+    while len(balls) < n:
+        p = (rng.uniform(.15, LENGTH / 2 - .1), rng.uniform(-half_w, half_w))
+        if (math.dist(p, PLAYER) > 3.5 and math.dist(p, SPAWN) > 1.
+                and all(math.dist(p, b) > .5 for b in balls)):
+            balls.append(p)
+    return balls
+
 
 PI = math.pi
 PEOPLE = [  # (name, x, y, facing yaw, 'stand' or 'sit'): everyone else, to test against
@@ -191,7 +214,7 @@ def person(name, x, y, yaw, posture, shirt):
       </link></model>'''
 
 
-def world():
+def world(balls=BALLS):
     extent_x = LENGTH / 2 + RUNBACK
     extent_y = COURT_PITCH + DOUBLES / 2 + SIDE_GAP
     parts = [box('surround', 0, 0, .0005, 2 * extent_x, 2 * extent_y, .001, OUTER)]
@@ -201,7 +224,7 @@ def world():
     for k, y in enumerate((-COURT_PITCH / 2, COURT_PITCH / 2)):
         parts.append(bench(f'bench{k}a', 1.6, y))
         parts.append(bench(f'bench{k}b', -1.6, y))
-    parts += [ball(i, x, y) for i, (x, y) in enumerate(BALLS)]
+    parts += [ball(i, x, y) for i, (x, y) in enumerate(balls)]
     # Red: a yellow shirt is the ball detector's colour, and the robot chased it.
     # (A real player in yellow is a case the detector still has to handle.)
     parts.append(person('player', *PLAYER, PI, 'stand', '0.80 0.12 0.12'))
@@ -236,8 +259,18 @@ def world():
 
 
 if __name__ == '__main__':
+    ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
+    ap.add_argument('--random', type=int, metavar='N',
+                    help='place N balls at random on our half instead of the BALLS list')
+    ap.add_argument('--seed', type=int, help='repeat a random layout')
+    args = ap.parse_args()
+    balls = BALLS
+    if args.random:
+        seed = args.seed if args.seed is not None else random.randrange(10000)
+        balls = random_balls(args.random, seed)
+        print(f'seed {seed}:', ', '.join(f'({x:.2f}, {y:.2f})' for x, y in balls))
     here = os.path.dirname(os.path.abspath(__file__))
     path = os.path.join(here, '..', 'worlds', 'three_courts.sdf')
     with open(path, 'w') as f:
-        f.write(world())
+        f.write(world(balls))
     print('wrote', os.path.normpath(path))

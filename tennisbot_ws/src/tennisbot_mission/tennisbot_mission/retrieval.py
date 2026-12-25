@@ -44,6 +44,10 @@ class Settings:
     decel_m_s2: float = .25         # plan to slow down at this rate (wheel ramp is about 0.34)
     blind_speed_m_s: float = .08    # final stretch, once the ball is under the camera
     blind_far_m_s: float = .5       # top speed driving blind to a far ball (its spot is rough)
+    # Crawl at blind speed over only this last stretch; before it, brake at decel_m_s2. A
+    # margin for the ball's spot being a little off: at the 0.45 m default it crawls the
+    # whole blind range, as before.
+    crawl_m: float = .45
     ghost_check_m: float = 1.5      # a ball from the map not seen again beyond this = not there
     push_past_m: float = .05        # drive the mouth this far past the ball's centre
 
@@ -81,14 +85,37 @@ def to_base(ball, s):
     """Ball bounding box (x, y, width, height in pixels) -> (x, y) in metres from the axle centre.
 
     Distance comes from the ball's apparent size, direction from its horizontal position.
+    Off to the side, a pinhole camera stretches a ball sideways by 1 / cos^2(bearing) (it
+    is the wider of the two sizes there), about 1.45x at the edge of the view.
     """
     x_px, _, w_px, h_px = ball
     diameter_px = max(w_px, h_px)       # a shadowed side can shrink one dimension, not both
     bearing = math.atan2(s.image_width / 2 - x_px, s.focal_px)
-    slant = s.focal_px * s.ball_diameter_m / diameter_px / math.cos(bearing)
+    slant = s.focal_px * s.ball_diameter_m / diameter_px / math.cos(bearing) ** 2
     drop = s.camera_height_m - s.ball_diameter_m / 2
     ground = math.sqrt(max(slant ** 2 - drop ** 2, 0.))
     return s.camera_x_m + ground * math.cos(bearing), ground * math.sin(bearing)
+
+
+def ball_box(x, y, s, focal_px=None):
+    """The camera model to_base undoes, for tests: a ball at (x, y) metres from the axle
+    centre -> its box (x, y, width, height) in pixels, or None if it is behind the lens.
+    A pinhole camera: the ball's horizontal edges are projected exactly."""
+    f = s.focal_px if focal_px is None else focal_px
+    forward = x - s.camera_x_m
+    if forward <= .01:
+        return None
+    r = s.ball_diameter_m / 2
+    drop = s.camera_height_m - r
+    dist = math.sqrt(forward ** 2 + y ** 2 + drop ** 2)
+    bearing = math.atan2(y, forward)
+    half = math.asin(min(r / math.hypot(forward, y), 1.))
+    if bearing + half >= math.pi / 2 or bearing - half <= -math.pi / 2:
+        return None
+    width = f * (math.tan(bearing + half) - math.tan(bearing - half))
+    height = f * s.ball_diameter_m / (dist * math.cos(bearing))
+    return (s.image_width / 2 - f * y / forward, s.image_height / 2 + f * drop / forward,
+            width, height)
 
 
 def to_odom(point, pose):
@@ -119,22 +146,25 @@ class Retriever:
         self.confirmed = True       # False: a target from the map, not yet seen again
 
     # ---- inputs -------------------------------------------------------------
-    def start(self, now, target=None):
-        """Search for the nearest ball, or, given a mapped floor point, go straight for it."""
+    def start(self, now, target=None, tol=0.):
+        """Search for the nearest ball, or, given a mapped floor point, go straight for it.
+        tol: how far off that point may be (a ball mapped from far away is rough)."""
         self.attempts = 0
         self.clear_target()
         if target is None:
             self.enter(SEARCH, now, None, 'started')
         else:
-            self.retarget(now, None, target)
+            self.retarget(now, None, target, tol)
 
-    def retarget(self, now, pose, target):
+    def retarget(self, now, pose, target, tol=0.):
         """Go for this floor point (odom frame) instead, e.g. a mapped ball that is nearer."""
         same = (self.target is not None and self.confirmed
                 and math.dist(self.target, target) <= self.s.match_radius_m)
         self.target, self.sightings = tuple(target), self.s.confirm_sightings
         self.last_seen, self.last_near = now, False     # give the camera a moment to find it
         self.confirmed = same                           # else: until the camera sees it again
+        # Until then, a ball this far from the mapped point is still taken to be it.
+        self.target_tol = 0. if same else tol
         self.enter(ALIGN, now, pose,
                    f'going for the ball at odom ({target[0]:.2f}, {target[1]:.2f})')
 
@@ -169,14 +199,16 @@ class Retriever:
             self.target, self.sightings = point, 1
         else:
             # Size-based ranging is off by about 10% far out, so far targets match loosely.
-            radius = max(self.s.match_radius_m,
+            radius = max(self.s.match_radius_m, self.target_tol,
                          self.s.match_frac * math.dist(self.target, pose[:2]))
             near = [(p, b) for p, b in points if math.dist(p, self.target) <= radius]
             if not near:
                 return
             point, ball = min(near, key=lambda pb: math.dist(pb[0], self.target))
-            # Close sightings are more accurate, so trust them more.
-            a = .5
+            # A rough mapped point gives way to the first real sighting; after that, close
+            # sightings are more accurate, so trust them more.
+            a = 1. if self.target_tol else .5
+            self.target_tol = 0.
             self.target = (a * point[0] + (1 - a) * self.target[0],
                            a * point[1] + (1 - a) * self.target[1])
             self.sightings += 1
@@ -257,6 +289,12 @@ class Retriever:
         """Drive to the remembered floor point on odometry and gyro, at any range."""
         x, y = from_odom(self.target, pose)
         ahead = x - self.s.mouth_x_m
+        bearing = math.atan2(y, x)
+        # Far from the mouth (not the final stretch) and well off to the side, or behind
+        # (say, a mapped ball behind the robot after a push): turn to it first.
+        far = math.hypot(ahead, y) > self.s.blind_range_m
+        if far and abs(bearing) > math.radians(self.s.realign_deg):
+            return Command(w=self.turn(bearing))
         if ahead + self.s.push_past_m <= 0:
             self.attempts += 1
             self.enter(CAPTURE, now, pose, 'ball should be in the chamber; closing arm')
@@ -265,22 +303,19 @@ class Retriever:
             # Seen again near the remembered point, and not yet close: back to the camera.
             self.enter(APPROACH, now, pose, f'ball back in view, {self.describe(pose)}')
             return Command()
-        bearing = math.atan2(y, x)
-        if ahead > self.s.blind_range_m and abs(bearing) > math.radians(self.s.realign_deg):
-            return Command(w=self.turn(bearing))        # far and well off to the side: turn first
         # Steer while the ball is still well ahead; straight (gyro heading hold) at the end.
         w = 0.
         if ahead > .1:
             w = clamp(self.s.turn_gain * bearing, -self.s.turn_max_rad_s, self.s.turn_max_rad_s)
-        v = self.s.blind_speed_m_s
+        v = self.s.blind_speed_m_s if ahead <= self.s.crawl_m else self.speed_for(ahead)
         if ahead > self.s.blind_range_m:
-            v = min(self.speed_for(ahead), self.s.blind_far_m_s)
+            v = min(v, self.s.blind_far_m_s)
         return Command(v=v, w=w)
 
     def speed_for(self, remaining):
-        """Fastest speed that can still slow to blind speed before the final stretch
-        (blind_range_m from the ball), so the ball rolls gently into the chamber."""
-        to_slow = max(remaining - self.s.blind_range_m, 0.)
+        """Fastest speed that can still slow to blind speed before the final crawl
+        (crawl_m from the ball), so the ball rolls gently into the chamber."""
+        to_slow = max(remaining - self.s.crawl_m, 0.)
         v = math.sqrt(self.s.blind_speed_m_s ** 2 + 2 * self.s.decel_m_s2 * to_slow)
         return clamp(v, self.s.approach_min_m_s, self.s.approach_speed_m_s)
 
@@ -333,6 +368,7 @@ class Retriever:
 
     def clear_target(self):
         self.target, self.sightings, self.last_seen, self.last_near = None, 0, None, False
+        self.target_tol = 0.
 
     def fail(self, now, reason):
         self.enter(FAILED, now, None, reason)

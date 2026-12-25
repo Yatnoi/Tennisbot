@@ -1,0 +1,19 @@
+# Simulation-only overrides, loaded after retrieve.yaml:
+#   ros2 run tennisbot_mission retrieve_node --ros-args \
+#       --params-file src/tennisbot_mission/config/retrieve.yaml \
+#       --params-file src/tennisbot_mission/config/retrieve_sim.yaml -p use_sim_time:=true
+# Do not use these on the real robot: they assume the sim's wheel ramp (1.26 m/s^2,
+# the same as base_node with rpm_ramp 300) and top speed (2.1 m/s).
+retrieve_node:
+  ros__parameters:
+    approach_speed_m_s: 2.0
+    decel_m_s2: 1.0           # plan to brake at this; the sim's wheels manage 1.26
+    crawl_m: 0.15             # crawl only the last 15 cm (a margin for the ball's spot)
+
+    mission:
+      home_speed_m_s: 2.0
+
+    deliver:
+      carry_speed_m_s: 2.0
+      push_speed_m_s: 1.0
+      push_run_m: 1.5

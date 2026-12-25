@@ -280,13 +280,16 @@
       <right_joint>right_wheel_joint</right_joint>
       <wheel_separation>${track}</wheel_separation>
       <wheel_radius>${wheel_radius}</wheel_radius>
-      <max_linear_acceleration>0.34</max_linear_acceleration>
-      <min_linear_acceleration>-0.34</min_linear_acceleration>
+      <!-- 1.26 m/s^2 = base_node with rpm_ramp 300 RPM/s (used on the robot 2026-12-18);
+           the saved base.yaml (rpm_ramp 80) is about 0.34. -->
+      <max_linear_acceleration>1.26</max_linear_acceleration>
+      <min_linear_acceleration>-1.26</min_linear_acceleration>
       <max_angular_acceleration>5.0</max_angular_acceleration>
       <min_angular_acceleration>-5.0</min_angular_acceleration>
-      <!-- 1.6 m/s so the simulation can try 1.5 m/s runs; the real robot is capped
-           at 0.84 m/s by base.yaml max_rpm (200 RPM; the firmware allows 467). -->
-      <max_linear_velocity>1.6</max_linear_velocity>
+      <!-- 2.1 m/s so the simulation can try 2 m/s runs; the real robot is capped
+           at 0.84 m/s by base.yaml max_rpm (200 RPM; the firmware allows 467, about
+           1.96 m/s). -->
+      <max_linear_velocity>2.1</max_linear_velocity>
       <topic>/cmd_vel</topic>
       <odom_topic>/odom</odom_topic>
       <tf_topic>/tf</tf_topic>

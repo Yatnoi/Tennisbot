@@ -101,6 +101,15 @@ Still unknown or unchecked:
 - **Sim fixes:** cylinder wheel collisions touched the ground at their inner edges, so the robot turned about 15% more than odometry counted, which scattered the ball map; now spheres (odometry matches to about 1 mm). The player's shirt is red (yellow was detected as a ball). The ball past the service line is left out for now. `max_linear_velocity` is 1.6 in the sim; mission speeds of 1.5 m/s are sim-only: the saved base.yaml caps the real robot at 0.84 m/s (about 2 m/s only with the V4.2 launch overrides).
 - **ROS domain:** until 2026-12-25 the PC sim ran on domain 42, the robot's domain (the guide had it wrong; fixed upstream 2026-12-18). It moves to 7.
 - **Open:** the sim's court numbers (`mission.court_*`, `mission.other_post_y_m: 12.0`) describe the court from the start spot and will differ on a real court. Gazebo balls barely slow down, so delivered balls roll far along the baseline. Once, a return turn went quiet for about 26 s and a cancel did not show in the log; not seen again.
+- **Later on 2026-12-25: faster, and random balls.**
+  - **Sim settings** now live in `config/retrieve_sim.yaml`, loaded after `retrieve.yaml`: 2 m/s, braking planned at 1.0 m/s², crawl only the last 0.15 m (`crawl_m`). The model's wheel ramp is 1.26 m/s² (= `rpm_ramp` 300). `retrieve.yaml` alone is back to the real robot's slow speeds. 2 s stop after each push (`deliver.stop_s`).
+  - **Random balls:** `tools/make_courts.py --random N [--seed S]`.
+  - **Fixes found with random layouts** (4 of 72 fully cleared before, 65 of 72 after; a 4-ball round averages 94 s):
+    - `to_base` ranged off-centre balls about 15% short (it divided by cos instead of cos² of the bearing). This changes the real robot too.
+    - Map spots carry a `tol` (rough if only seen from far), and the mission removes the exact entry it fetched; stale spots had caused catches of nothing.
+    - The blind drive closed the arm at once when the target was behind the robot (after a push); it now turns first.
+    - The "nearer ball first" switch no longer swaps between a close pair.
+    - The sweep's merge is long along the line of sight (15%) and narrow across it (3%).
 
 ## Status (2026-12-24): one-ball fetch in the simulation
 

@@ -38,10 +38,12 @@ class MissionSettings:
     sweep_trim_deg: float = 20.     # stop the view's centre this far inside each court edge
     merge_m: float = .4             # sightings this close are the same ball ...
     merge_frac: float = .15         # ... or this fraction of their distance (ranging error)
+    merge_across_frac: float = .03  # ... but across the line of sight only this (bearing)
     confirm_sightings: int = 2      # sightings before a mapped ball counts
     player_clear_m: float = 3.      # balls this close to the player are theirs: not counted
     settle_s: float = 0.            # pause after a push (none: only swept balls count)
     switch_margin_m: float = .5     # go for a counted ball this much closer than the target
+    switch_apart_m: float = 1.      # ... if it is at least this far from the target
     max_balls: int = 0              # stop after this many deliveries (0: all of them)
     max_failures: int = 2           # give up on a ball after this many failed retrievals
 
@@ -58,20 +60,44 @@ class BallMap:
 
     def __init__(self, s):
         self.s = s
-        self.balls = []     # dicts: xy, hits, failures, counted (found in the first scan)
+        # dicts: xy, hits, failures, counted (found in the first scan), tol (how far off xy
+        # may be: wide if only seen from far, since ranging is about 10-15% out there)
+        self.balls = []
+
+    def tol_at(self, r):
+        return max(self.s.merge_m, self.s.merge_frac * r)
+
+    def same(self, b, p, pose):
+        """Could sighting p (seen from pose) be map ball b? Size-based range is rough, but
+        the direction is good to a fraction of a degree: seen from where b was last seen
+        from, a sighting must line up with it; from elsewhere, b may be off by its tol."""
+        x, y = pose[:2]
+        r = math.dist(p, (x, y))
+        extra = b['tol'] if math.dist(b['from'], (x, y)) > 1. else 0.
+        ux, uy = (p[0] - x) / max(r, 1e-6), (p[1] - y) / max(r, 1e-6)
+        dx, dy = p[0] - b['xy'][0], p[1] - b['xy'][1]
+        along, across = abs(dx * ux + dy * uy), abs(dx * uy - dy * ux)
+        return (along <= max(self.tol_at(r), extra)
+                and across <= max(self.s.merge_m, self.s.merge_across_frac * r, extra))
 
     def add(self, pose, points):
         for p in points:
             r = math.dist(p, pose[:2])
-            near = [b for b in self.balls
-                    if math.dist(b['xy'], p) <= max(self.s.merge_m, self.s.merge_frac * r)]
+            near = [b for b in self.balls if self.same(b, p, pose)]
             if near:
                 b = min(near, key=lambda b: math.dist(b['xy'], p))
                 a = .5 if r < 3 else .3     # close sightings are more accurate
                 b['xy'] = (a * p[0] + (1 - a) * b['xy'][0], a * p[1] + (1 - a) * b['xy'][1])
                 b['hits'] += 1
+                b['tol'] = min(b['tol'], self.tol_at(r))
+                b['from'] = tuple(pose[:2])
             else:
-                self.balls.append({'xy': p, 'hits': 1, 'failures': 0, 'counted': False})
+                self.balls.append({'xy': p, 'hits': 1, 'failures': 0, 'counted': False,
+                                   'tol': self.tol_at(r), 'from': tuple(pose[:2])})
+
+    def remove(self, ball):
+        if ball in self.balls:
+            self.balls.remove(ball)
 
     def nearest_to(self, xy, radius=.5):
         near = [b for b in self.balls if math.dist(b['xy'], xy) <= radius]
@@ -105,6 +131,7 @@ class Mission:
         self.scanned = 0.           # degrees turned in the scan
         self.last_yaw = None
         self.home = None            # (x, y) parking spot, odom frame
+        self.chasing = None         # the map entry being fetched
 
     def start(self, now, player, pose, max_balls=None):
         """The player's signal: sweep the court for balls and collect them."""
@@ -221,13 +248,14 @@ class Mission:
         r = self.retriever
         cmd = r.step(now, pose)
         if r.state == retrieval.DONE:
-            ball = self.map.nearest_to(r.target)
-            if ball is not None:
-                self.map.balls.remove(ball)
+            # Forget the entry we went for (its xy may be the rough one from the sweep) and
+            # any other at the spot where the ball really was.
+            self.map.remove(self.chasing)
+            self.map.remove(self.map.nearest_to(r.target))
             self.deliverer.start(now, self.player)
             self.enter(DELIVER, now, 'ball caught; returning it')
         elif r.state == retrieval.FAILED:
-            ball = self.map.nearest_to(r.target) if r.target is not None else None
+            ball = self.chasing if self.chasing in self.map.balls else None
             note = ''
             if ball is not None:
                 ball['failures'] += 1
@@ -236,11 +264,16 @@ class Mission:
                     note = f'gave up on a ball ({r.reason}); '
             return self.next_ball(now, pose, note)
         elif r.state in (retrieval.ALIGN, retrieval.APPROACH, retrieval.BLIND) and r.target:
-            # A counted ball clearly nearer than the target (one in the way, say): take it first.
+            # A counted ball clearly nearer than the target (one in the way, say): take it
+            # first. Not one right beside the target: the two spots of a close pair would
+            # swap back and forth as the robot sees them better.
             nearest = self.nearest(pose)
-            if (nearest is not None and math.dist(nearest, pose[:2])
+            if (nearest is not None and nearest is not self.chasing
+                    and math.dist(nearest['xy'], r.target) > self.s.switch_apart_m
+                    and math.dist(nearest['xy'], pose[:2])
                     < math.dist(r.target, pose[:2]) - self.s.switch_margin_m):
-                r.retarget(now, pose, nearest)
+                self.chasing = nearest
+                r.retarget(now, pose, nearest['xy'], tol=nearest['tol'])
         return cmd
 
     def next_ball(self, now, pose, note=''):
@@ -251,16 +284,18 @@ class Mission:
             missing = f', {self.count} not found again' if self.count > 0 else ''
             return self.start_home(now, pose, f'{note}delivered {self.delivered} of '
                                               f'{self.found}{missing}')
-        self.retriever.start(now, target=target)
+        self.chasing = target
+        self.retriever.start(now, target=target['xy'], tol=target['tol'])
         self.enter(RETRIEVE, now, f'{note}{self.count} left; going for the nearest, '
-                                  f'{math.dist(target, pose[:2]):.1f} m')
+                                  f'{math.dist(target["xy"], pose[:2]):.1f} m')
         return Command(arm='open')      # it may still be closed after a failed retrieval
 
     def nearest(self, pose):
+        """The nearest map entry still to fetch (a dict), or None."""
         balls = self.map.todo()
         if not balls:
             return None
-        return min(balls, key=lambda b: math.dist(b['xy'], pose[:2]))['xy']
+        return min(balls, key=lambda b: math.dist(b['xy'], pose[:2]))
 
     # ---- home ---------------------------------------------------------------
     def start_home(self, now, pose, why):

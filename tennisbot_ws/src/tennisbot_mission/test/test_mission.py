@@ -1,10 +1,11 @@
 """Run the whole collect-every-ball mission against a simple simulated court."""
 import math
+import random
 import unittest
 
 from tennisbot_mission.delivery import Deliverer, DeliverySettings
 from tennisbot_mission.mission import Mission, MissionSettings, SCAN, WAIT
-from tennisbot_mission.retrieval import Retriever, Settings, from_odom, wrap
+from tennisbot_mission.retrieval import Retriever, Settings, ball_box, from_odom, wrap
 
 DT = .05
 CAMERA_DT = .1
@@ -18,8 +19,10 @@ class Court:
     """Unicycle robot with a wheel ramp, several balls, a camera that sees every ball in
     its field of view, and an arm. A pushed ball rolls to the player."""
 
-    def __init__(self, balls, s, pose=(0., 0., 0.), roll_to=(PLAYER[0] - .5, PLAYER[1])):
+    def __init__(self, balls, s, pose=(0., 0., 0.), roll_to=(PLAYER[0] - .5, PLAYER[1]),
+                 accel=ACCEL):
         self.s = s
+        self.accel = accel
         self.roll_to = roll_to      # where a pushed ball ends up
         self.balls = [tuple(b) for b in balls]
         self.pose, self.v = pose, 0.
@@ -30,7 +33,7 @@ class Court:
 
     def move(self, cmd):
         self.closes += cmd.arm == 'close'
-        self.v += max(-ACCEL * DT, min(ACCEL * DT, cmd.v - self.v))
+        self.v += max(-self.accel * DT, min(self.accel * DT, cmd.v - self.v))
         x, y, yaw = self.pose
         yaw = wrap(yaw + cmd.w * DT)
         self.pose = (x + self.v * DT * math.cos(yaw), y + self.v * DT * math.sin(yaw), yaw)
@@ -59,21 +62,22 @@ class Court:
             forward = bx - s.camera_x_m
             if forward <= .01:
                 continue
-            x_px = s.image_width / 2 - s.focal_px * by / forward
-            d_px = s.focal_px * s.ball_diameter_m / math.hypot(forward, by)
-            drop = s.camera_height_m - s.ball_diameter_m / 2
-            y_px = s.image_height / 2 + s.focal_px * drop / forward
-            if (d_px >= 6 and d_px / 2 < x_px < s.image_width - d_px / 2
-                    and y_px + d_px / 2 < s.image_height - 1):
-                seen.append((x_px, y_px, d_px, d_px))
+            box = ball_box(bx, by, s)
+            if box is None:
+                continue
+            x_px, y_px, w_px, h_px = box
+            if (h_px >= 6 and w_px / 2 < x_px < s.image_width - w_px / 2
+                    and y_px + h_px / 2 < s.image_height - 1):
+                seen.append(box)
         return seen
 
 
-def make(balls, court_args=None, **mission_args):
-    rs = Settings(approach_speed_m_s=1.5, miss_radius_m=.6)
-    ds = DeliverySettings(carry_speed_m_s=1.5, push_speed_m_s=1., push_run_m=1.5,
-                          release_line_x_m=6.5, stop_s=0.)
-    m = Mission(MissionSettings(**mission_args), Retriever(rs), Deliverer(ds))
+def make(balls, court_args=None, rs_args=None, **mission_args):
+    rs = Settings(approach_speed_m_s=2., miss_radius_m=.6, **(rs_args or {}))
+    ds = DeliverySettings(carry_speed_m_s=2., push_speed_m_s=1., push_run_m=1.5,
+                          release_line_x_m=6.5, stop_s=2.)
+    ms = MissionSettings(home_speed_m_s=2., **mission_args)
+    m = Mission(ms, Retriever(rs), Deliverer(ds))
     return Court(balls, rs, **(court_args or {})), m
 
 
@@ -115,6 +119,25 @@ class TestMission(unittest.TestCase):
         self.assertEqual(len(court.delivered), 3, msg)
         self.assertEqual(court.bounced, 0, msg)
         self.assert_parked(court, m, msg)
+
+    def test_sim_settings_fast_ramp_short_crawl(self):
+        # retrieve_sim.yaml: wheels ramp at 1.26 m/s^2, the plan brakes at 1.0 and crawls
+        # only the last 0.15 m. Random layouts on our half: no ball may bounce out.
+        rng = random.Random(3)
+        for _ in range(4):
+            balls = []
+            while len(balls) < 4:
+                p = (rng.uniform(-.2, 11.4), rng.uniform(.6, 11.4))
+                if (math.dist(p, PLAYER) > 3.5 and math.dist(p, (0., 0.)) > 1.
+                        and all(math.dist(p, b) > .5 for b in balls)):
+                    balls.append(p)
+            court, m = make(balls, court_args=dict(accel=1.26),
+                            rs_args=dict(decel_m_s2=1., crawl_m=.15))
+            log = run(court, m)
+            msg = f'{balls}\n' + '\n'.join(log)
+            self.assertEqual(m.state, WAIT, msg)
+            self.assertEqual(court.bounced, 0, msg)
+            self.assertEqual(len(court.delivered), m.found, msg)
 
     def assert_parked(self, court, m, msg):
         posts = [(0., 0.), (0., m.s.other_post_y_m)]
