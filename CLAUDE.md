@@ -88,6 +88,24 @@ Still unknown or unchecked:
 - `focal_px` = 1420, measured with a ball at 1.00 m (95 px).
 - `base.yaml` has `bus_voltage: 12.0`, but the battery is 4S (14.8–16.8 V). Check how the firmware uses it before changing it.
 
+## Status (2026-12-26): robot back on, network moves
+
+- The simulation work of 2026-12-25 is all committed (ba09b49). Nothing in the sim changed today.
+- **Hotspot confirmed working on boot:** the owner booted the robot away from the home Wi-Fi, and `TennisBot` came up (2.4 GHz, channel 6). Windows labels it "WPA-Personal", but the profile is WPA2-only (`rsn`, see `scripts/setup_hotspot.sh`), so that label is harmless.
+- The Pi's Wi-Fi hardware ID starts `d8:3a:dd` (a Raspberry Pi prefix); `ip link show wlan0` gives the full one.
+- **The owner is moving the robot onto another Wi-Fi** (no access to that router's settings) and will then work from Claude in VS Code. Steps given:
+  1. Join `TennisBot`, then `ssh` to 10.42.0.1.
+  2. `sudo nmcli connection add type wifi ifname wlan0 con-name NAME ssid "NAME" wifi-sec.key-mgmt wpa-psk connection.autoconnect-priority 10`. The priority beats the hotspot's −10.
+  3. Set the password with `read -rs P; sudo nmcli connection modify NAME wifi-sec.psk "$P"; unset P`.
+  4. `sudo nmcli connection up NAME`. SSH drops here.
+- **Finding the robot on a network without router access:**
+  - First `ping Ballboy.local`. This needs `avahi-daemon` on the Pi, which is not yet checked.
+  - Otherwise ping-sweep the /24 from Windows (async `SendPingAsync`, about 1 s), then look for the robot's hardware ID in `arp -a`.
+  - It won't work on networks that keep devices from seeing each other (hotels, public hotspots).
+  - If the robot can't join the network, it should fall back to the hotspot at 10.42.0.1.
+  - A `scripts/find_robot.ps1` doing this was offered but not written.
+- **Windows git sees mode-only changes** (`100755 → 100644`) on four scripts in the WSL checkout. Their content is unchanged, so don't commit them. Use git inside WSL, or `core.fileMode false`.
+
 ## Status (2026-12-25): the full ball-boy loop runs in the simulation
 
 - **The loop** (`tennisbot_mission/mission.py`, tested in `test/test_mission.py`): wait at a net post facing the player → signal (`ros2 run tennisbot_mission fetch signal --player X Y` for now; the high-five cue plugs in later) → sweep only our half of the court (about 86° from a post) and count the balls → retrieve the nearest → push it to the player → repeat until the count is 0 → park beside the nearer net post on odometry → wait. Gazebo: a full round worked (3 of 3 balls, parked 5.7 cm from the start spot, waiting); a second signal started a second sweep correctly (it also counts earlier delivered balls lying on our half) but was stopped early.
